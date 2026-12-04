@@ -1,0 +1,74 @@
+# Linux Store 1.2.1
+
+Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
+
+| Zdroj | Odkud bere katalog | Instalace |
+|---|---|---|
+| **Flatpak** | lokální AppStream data všech remote (flathub, fedora, flathub-beta, kdeapps…) | `flatpak install` (system/user) |
+| **Systém** | AppStream metadata distribuce (Fedora, RPM Fusion, Debian/Ubuntu DEP-11, Arch, openSUSE) | `pkexec dnf / apt-get / pacman / zypper` |
+| **Snap** | snapd REST API (všechny sekce + živé hledání ve Snap Store) | `snap install` (+ `--classic`) |
+| **AppImage** | AppImageHub (~1500 aplikací), stahování z GitHub Releases podle architektury | `~/Applications` + položka v menu |
+| **Web aplikace** | vestavěný katalog (WhatsApp, Teams, Outlook, Spotify, Mapy.cz…) + vlastní weby | samostatné okno Chromia/Chrome/Brave/Edge s vlastním profilem a ikonou |
+
+## Instalace ze souboru (novinka 1.2)
+- **Dvojklik na .rpm / .deb / .flatpakref / .flatpak / .snap** v Dolphinu otevře Linux Store
+  (přiřazení se nastaví automaticky při prvním spuštění, ručně v *Nastavení → Vlastní balíčky*)
+- Tlačítko **📦 Ze souboru**, nebo soubory přetáhnout myší do okna; víc souborů najednou
+- Náhled balíčku: název, verze, popis, závislosti, architektura, stav (nové / aktualizace / už nainstalováno / nekompatibilní)
+- Běží jen jedno okno – další otevřené soubory se pošlou do již spuštěného Linux Store
+- **Složky s vlastními balíčky** jako zdroj „Vlastní balíčky“ – nejnovější verze, aktualizace, hromadná instalace
+
+| Soubor | Fedora / RHEL | Fedora Atomic | openSUSE | Debian / Ubuntu / Mint / Neon | Arch / Manjaro / EndeavourOS |
+|---|---|---|---|---|---|
+| .rpm | dnf | rpm-ostree | zypper | přes `alien` | – |
+| .deb | přes `alien` | – | přes `alien` | apt (řeší závislosti) | přes `debtap` |
+| .pkg.tar.zst | – | – | – | – | pacman -U |
+| .flatpakref / .flatpak | flatpak | flatpak | flatpak | flatpak | flatpak |
+| .snap | snap --dangerous | snap | snap | snap | snap |
+| .AppImage | integrace do menu | ✔ | ✔ | ✔ | ✔ |
+
+## Podporované distribuce
+dnf (Fedora, RHEL, Alma, Rocky) · rpm-ostree (Fedora Kinoite/Silverblue) · zypper (openSUSE Tumbleweed/Leap) ·
+apt (Debian, Ubuntu, Kubuntu, KDE Neon, Mint) · pacman (Arch, Manjaro, EndeavourOS) + **AUR** přes pamac / paru / yay
+(živé hledání v AUR, aktualizace AUR balíčků).
+
+## Funkce
+- **3 motivy**: tmavý, šedý, světlý (🎨 v horní liště nebo v Nastavení)
+- **Fajfka na každé kartě** (vlevo dole) → hromadný výběr, lišta dole: *Instalovat vybrané*, *Aktualizovat*, *Odebrat*.
+  Balíčky ze stejného zdroje se instalují jedním příkazem (jedno zadání hesla pro dnf/apt).
+- **Šipka dolů** (vpravo dole) – jedním klikem začne stahování/instalace; oranžová = aktualizace, zelená ▶ = spustit
+- **Správa aktualizací**: verze *stará → nová*, aktualizace vybraných / všech, ruční *Zkontrolovat*,
+  automatická kontrola každých N hodin + systémová notifikace, ignorování aktualizací (detail aplikace),
+  souhrnná položka *Systémové aktualizace* pro knihovny/jádro mimo katalog
+- Mřížka / seznam, kategorie, hledání napříč všemi zdroji (Ctrl+F)
+- **Filtr zdrojů** v postranním panelu – zapínání celých zdrojů i jednotlivých repozitářů (flathub vs. fedora apod.)
+- Řazení: doporučené, název A→Z / Z→A, podle zdroje, nainstalované nahoře, nejvíce zdrojů, velikost
+- **Slučování duplicit** – stejná aplikace z více zdrojů = jedna karta (`+2`), v detailu přepínač zdroje; priorita zdrojů nastavitelná
+- Detail: ikona, screenshoty, popis, licence, verze (dostupná i nainstalovaná), web
+- Nainstalované, Aktualizace (s tlačítkem *Aktualizovat vše* pro všechny zdroje)
+- Fronta úloh s logem, průběhem a přerušením
+- Správa Flatpak repozitářů (přidání Flathub/Beta/KDE/GNOME nightly/vlastní, povolení vypnutého Flathubu na Fedoře, odebrání)
+- Instalace podpory jedním klikem (flatpak, snapd, appstream-data), import AppImage ze souboru, vlastní webová aplikace
+
+## Spuštění
+```bash
+sudo dnf install python3-pyqt6 appstream-data   # Fedora
+./spustit.sh
+```
+Instalace do systému: `./install.sh` (do /opt/linuxstore, příkaz `linuxstore`), odinstalace `./uninstall.sh`.
+
+## Balíčky
+- `./build-rpm.sh` → `dist/linuxstore-1.2.1-1.noarch.rpm` (potřebuje `rpm-build`)
+- `./build-deb.sh` → `dist/linuxstore_1.2.1_all.deb`
+- `./build-arch.sh` → balíček pro Arch/Manjaro (`packaging/PKGBUILD`)
+- `./nahraj\ na\ git.sh` – nahraje na GitHub (krovak1/linuxstore)
+
+## Data
+- nastavení: `~/.config/linuxstore/config.json`
+- cache katalogů a ikon: `~/.cache/linuxstore/`
+- evidence AppImage a webových aplikací: `~/.local/share/linuxstore/`
+
+Tip: GitHub API má limit 60 dotazů/h; pro hodně AppImage aktualizací nastavte `GITHUB_TOKEN`.
+
+## Řešení potíží
+Log: `~/.cache/linuxstore/linuxstore.log` (spuštění, předané soubory, instalační příkazy, chyby).

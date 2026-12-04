@@ -1,0 +1,26 @@
+# Maintainer: Marek Chromý <marekchromy@seznam.cz>
+pkgname=linuxstore
+pkgver=1.2.1
+pkgrel=1
+pkgdesc="Linux Store - obchod s aplikacemi (Flatpak, Snap, AppImage, pacman, Web)"
+arch=('any')
+license=('MIT')
+depends=('python' 'python-pyqt6' 'polkit' 'xdg-utils')
+install=linuxstore.install
+optdepends=('flatpak: Flatpak zdroj' 'archlinux-appstream-data: katalog systémových balíčků'
+            'pacman-contrib: checkupdates' 'python-yaml: DEP-11 metadata'
+            'pamac-cli: AUR (Manjaro)' 'yay: AUR' 'paru: AUR' 'debtap: instalace .deb')
+source=()
+
+package() {
+  cd "$startdir/.."
+  install -d "$pkgdir/opt/linuxstore"
+  cp -r linuxstore "$pkgdir/opt/linuxstore/"
+  find "$pkgdir" -name __pycache__ -prune -exec rm -rf {} +
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/linuxstore" <<'L'
+#!/bin/sh
+PYTHONPATH=/opt/linuxstore exec python3 -m linuxstore "$@"
+L
+  install -Dm644 data/linuxstore.desktop "$pkgdir/usr/share/applications/linuxstore.desktop"
+  install -Dm644 data/linuxstore.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/linuxstore.svg"
+}
