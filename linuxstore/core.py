@@ -1,6 +1,7 @@
 """Společné utility, datový model aplikace a konfigurace."""
 import os
 import re
+import sys
 import json
 import time
 import shlex
@@ -10,15 +11,24 @@ import subprocess
 import urllib.request
 from dataclasses import dataclass, field
 
-APP_NAME = "Linux Store"
-VERSION = "1.2.1"
+_REAL_WIN = sys.platform.startswith("win")
+IS_WIN = _REAL_WIN or os.environ.get("WINSTORE_PREVIEW") == "1"     # náhled Windows UI na Linuxu (vývoj)
+APP_NAME = "WinStore" if IS_WIN else "Linux Store"
+VERSION = "1.3.0"
 USER_AGENT = f"LinuxStore/{VERSION} (+https://github.com/krovak1)"
 
 HOME = os.path.expanduser("~")
-CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "linuxstore")
-CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config")), "linuxstore")
-DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local", "share")), "linuxstore")
-APPS_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local", "share")), "applications")
+if IS_WIN:
+    _LOCAL = os.environ.get("LOCALAPPDATA", os.path.join(HOME, "AppData", "Local"))
+    CACHE_DIR = os.path.join(_LOCAL, "WinStore", "cache")
+    CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.join(HOME, "AppData", "Roaming")), "WinStore")
+    DATA_DIR = os.path.join(_LOCAL, "WinStore", "data")
+    APPS_DIR = os.path.join(DATA_DIR, "shortcuts")
+else:
+    CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "linuxstore")
+    CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config")), "linuxstore")
+    DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local", "share")), "linuxstore")
+    APPS_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local", "share")), "applications")
 ICON_CACHE = os.path.join(CACHE_DIR, "icons")
 for _d in (CACHE_DIR, CONFIG_DIR, DATA_DIR, ICON_CACHE):
     os.makedirs(_d, exist_ok=True)
@@ -47,6 +57,16 @@ _FD_MAP = {
     "devices-and-iot": "Systém", "news-and-weather": "Internet", "entertainment": "Multimédia",
     "art-and-design": "Grafika", "books-and-reference": "Vzdělávání", "health-and-fitness": "Nástroje",
     "personalisation": "Systém", "featured": None, "monitoring": "Systém", "robotics": "Věda",
+    # štítky winget / Chocolatey
+    "browser": "Internet", "web": "Internet", "mail": "Internet", "messenger": "Internet", "vpn": "Internet",
+    "ftp": "Internet", "torrent": "Internet", "media": "Multimédia", "multimedia": "Multimédia",
+    "videoplayer": "Multimédia", "mediaplayer": "Multimédia", "streaming": "Multimédia", "codec": "Multimédia",
+    "image": "Grafika", "photo": "Grafika", "design": "Grafika", "3d": "Grafika", "drawing": "Grafika",
+    "dev": "Vývoj", "programming": "Vývoj", "git": "Vývoj", "editor": "Vývoj", "sdk": "Vývoj", "python": "Vývoj",
+    "nodejs": "Vývoj", "java": "Vývoj", "pdf": "Kancelář", "notes": "Kancelář", "productivity": "Kancelář",
+    "gaming": "Hry", "steam": "Hry", "emulator": "Hry", "admin": "Systém", "driver": "Systém", "drivers": "Systém",
+    "backup": "Systém", "antivirus": "Systém", "terminal": "Vývoj", "compression": "Nástroje", "zip": "Nástroje",
+    "tools": "Nástroje", "tool": "Nástroje", "screenshot": "Nástroje", "file-manager": "Nástroje",
 }
 
 
@@ -92,10 +112,12 @@ class AppEntry:
 # ---------------------------------------------------------------- konfigurace
 DEFAULT_CONFIG = {
     "backends": {"flatpak": True, "snap": True, "appimage": True, "native": True, "web": True,
-                 "local": True, "aur": True},
+                 "local": True, "aur": True, "winget": True, "choco": True},
     "disabled_origins": [],
     "merge_duplicates": True,
-    "priority": ["flatpak", "native", "local", "aur", "snap", "appimage", "web"],
+    "priority": (["winget", "choco"] if IS_WIN else
+                 ["flatpak", "native", "local", "aur", "snap", "appimage", "web"]),
+    "choco_setup_done": False,
     "local_dirs": [],
     "mime_registered": False,
     "file_autoinstall": True,         # dvojklik na balíček = rovnou instalovat
@@ -152,7 +174,9 @@ def run(cmd, timeout=120):
     """Spustí příkaz a vrátí (rc, stdout, stderr). Nikdy nevyhazuje výjimku."""
     env = dict(os.environ, LC_ALL="C", LANG="C")
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env,
+                           encoding="utf-8", errors="replace",
+                           creationflags=0x08000000 if _REAL_WIN else 0)
         return p.returncode, p.stdout, p.stderr
     except Exception as e:  # noqa
         return -1, "", str(e)
@@ -193,6 +217,12 @@ def url_cache_path(url):
     if ext not in (".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif", ".ico"):
         ext = ".img"
     return os.path.join(ICON_CACHE, hashlib.sha1(url.encode()).hexdigest() + ext)
+
+
+def resource_path(*parts):
+    """Cesta k přibaleným datům (zdrojáky i PyInstaller)."""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, *parts)
 
 
 def human_size(n):
@@ -245,14 +275,24 @@ def find_desktop_file(desktop_id):
 
 def launch_detached(cmd):
     try:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         stdin=subprocess.DEVNULL, start_new_session=True)
+        if _REAL_WIN:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                             creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | NEW_PROCESS_GROUP
+        else:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             stdin=subprocess.DEVNULL, start_new_session=True)
         return True
     except Exception:
         return False
 
 
 def open_url(url):
+    if _REAL_WIN:
+        try:
+            os.startfile(url)    # noqa
+            return True
+        except OSError:
+            return False
     for opener in ("xdg-open", "kde-open", "gio"):
         if which(opener):
             return launch_detached([opener, "open", url] if opener == "gio" else [opener, url])

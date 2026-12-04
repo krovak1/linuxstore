@@ -6,8 +6,13 @@ from .web import WebBackend
 from .local import LocalBackend
 from .aur import AurBackend
 
-BACKEND_CLASSES = [FlatpakBackend, NativeBackend, LocalBackend, AurBackend, SnapBackend, AppImageBackend,
-                   WebBackend]
+from .winget import WingetBackend
+from .choco import ChocoBackend
+from ..core import IS_WIN
+
+BACKEND_CLASSES = ([WingetBackend, ChocoBackend] if IS_WIN else
+                   [FlatpakBackend, NativeBackend, LocalBackend, AurBackend, SnapBackend, AppImageBackend,
+                    WebBackend])
 
 
 def create_backends(config):

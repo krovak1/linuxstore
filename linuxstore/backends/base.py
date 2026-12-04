@@ -72,3 +72,11 @@ class Backend:
 
     def launch(self, app):
         return False
+
+    def setup_op(self):
+        """Op, která zdroj nainstaluje (když chybí). None = není k dispozici."""
+        return None
+
+    def details(self, app):
+        """Doplňující údaje načtené až při otevření detailu (dict polí AppEntry)."""
+        return None

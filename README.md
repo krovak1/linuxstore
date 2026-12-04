@@ -1,4 +1,4 @@
-# Linux Store 1.2.1
+# Linux Store / WinStore 1.3.0
 
 Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
 
@@ -10,7 +10,18 @@ Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
 | **AppImage** | AppImageHub (~1500 aplikací), stahování z GitHub Releases podle architektury | `~/Applications` + položka v menu |
 | **Web aplikace** | vestavěný katalog (WhatsApp, Teams, Outlook, Spotify, Mapy.cz…) + vlastní weby | samostatné okno Chromia/Chrome/Brave/Edge s vlastním profilem a ikonou |
 
-## Instalace ze souboru (novinka 1.2)
+## WinStore – verze pro Windows 10/11 (novinka 1.3)
+Stejná aplikace, místo linuxových zdrojů používá **winget** a **Chocolatey**.
+- **winget**: celý oficiální katalog (index winget-pkgs), podrobnosti a ikony se dotahují z manifestů při otevření detailu
+- **Chocolatey**: ~2000 nejstahovanějších balíčků s ikonami a popisy + živé hledání v celém repozitáři
+- **Chocolatey se nainstaluje samo** – při prvním spuštění (jedno potvrzení UAC), nebo při první instalaci balíčku z Chocolatey
+- operace Chocolatey běží jako správce (jedno UAC okno na úlohu, hromadná instalace = jedno okno)
+- aktualizace z obou zdrojů, ignorování, *Aktualizovat vše*, notifikace v oznamovací oblasti
+- instalace ze souboru: **.msi, .exe, .msix/.appx, .nupkg** (tlačítko, nebo přetažení do okna)
+- stáhnout: `WinStore-Setup-<verze>.exe` (instalátor) nebo `WinStore-portable-<verze>.zip` z Releases
+- sestavení na Windows: `build-windows.bat`, spuštění ze zdrojů: `spustit.bat`
+
+## Instalace ze souboru (Linux)
 - **Dvojklik na .rpm / .deb / .flatpakref / .flatpak / .snap** v Dolphinu otevře Linux Store
   (přiřazení se nastaví automaticky při prvním spuštění, ručně v *Nastavení → Vlastní balíčky*)
 - Tlačítko **📦 Ze souboru**, nebo soubory přetáhnout myší do okna; víc souborů najednou
@@ -58,8 +69,8 @@ sudo dnf install python3-pyqt6 appstream-data   # Fedora
 Instalace do systému: `./install.sh` (do /opt/linuxstore, příkaz `linuxstore`), odinstalace `./uninstall.sh`.
 
 ## Balíčky
-- `./build-rpm.sh` → `dist/linuxstore-1.2.1-1.noarch.rpm` (potřebuje `rpm-build`)
-- `./build-deb.sh` → `dist/linuxstore_1.2.1_all.deb`
+- `./build-rpm.sh` → `dist/linuxstore-1.3.0-1.noarch.rpm` (potřebuje `rpm-build`)
+- `./build-deb.sh` → `dist/linuxstore_1.3.0_all.deb`
 - `./build-arch.sh` → balíček pro Arch/Manjaro (`packaging/PKGBUILD`)
 - `./nahraj\ na\ git.sh` – nahraje na GitHub (krovak1/linuxstore)
 

@@ -1,4 +1,4 @@
-"""Hlavní okno Linux Store."""
+"""Hlavní okno Linux Store / WinStore."""
 import os
 import time
 from PyQt6.QtCore import Qt, QTimer
@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLa
                              QStackedWidget, QTreeWidget, QTreeWidgetItem, QProgressBar, QMessageBox,
                              QSplitter, QButtonGroup, QFrame, QMenu, QApplication, QFileDialog)
 
-from ..core import APP_NAME, VERSION, CATEGORIES, Config, which, launch_detached, log
+from ..core import APP_NAME, VERSION, CATEGORIES, Config, which, launch_detached, log, IS_WIN
 from .store import AppStore
 from .icons import IconLoader
 from .listview import AppListModel, AppDelegate, AppListView, ROLE
@@ -110,7 +110,10 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.nav.setCurrentRow(0)
         QTimer.singleShot(50, self.store.load_all)
-        QTimer.singleShot(1500, self._auto_register_mime)
+        if IS_WIN:
+            QTimer.singleShot(2500, self._auto_setup_windows)
+        else:
+            QTimer.singleShot(1500, self._auto_register_mime)
 
     # ------------------------------------------------------------ stavba UI
     def _build_sidebar(self):
@@ -120,7 +123,7 @@ class MainWindow(QMainWindow):
         l = QVBoxLayout(sb)
         l.setContentsMargins(8, 10, 8, 10)
         l.setSpacing(2)
-        logo = QLabel("🛍  Linux Store")
+        logo = QLabel(f"🛍  {APP_NAME}")
         logo.setObjectName("logo")
         l.addWidget(logo)
         self.nav = QListWidget()
@@ -208,7 +211,8 @@ class MainWindow(QMainWindow):
         h.addWidget(self.b_theme)
 
         b = QPushButton("📦  Ze souboru")
-        b.setToolTip("Instalovat .rpm / .deb / .pkg.tar.zst / .flatpakref / .snap / .AppImage")
+        b.setToolTip("Instalovat .msi / .exe / .msix / .nupkg" if IS_WIN else
+                     "Instalovat .rpm / .deb / .pkg.tar.zst / .flatpakref / .snap / .AppImage")
         b.clicked.connect(self.choose_files)
         h.addWidget(b)
         b = QPushButton("⟳  Obnovit")
@@ -459,9 +463,8 @@ class MainWindow(QMainWindow):
         self._update_last_check()
         if count:
             self.statusBar().showMessage(f"K dispozici je {count} aktualizací.", 10000)
-        if count > self._last_upd_count and self.cfg["notify_updates"] and which("notify-send"):
-            launch_detached(["notify-send", "-a", APP_NAME, "-i", "system-software-update",
-                             "Linux Store", f"K dispozici je {count} aktualizací."])
+        if count > self._last_upd_count and self.cfg["notify_updates"]:
+            self.notify(f"K dispozici je {count} aktualizací.")
         self._last_upd_count = count
 
     def _updates_settings_changed(self):
@@ -635,9 +638,39 @@ class MainWindow(QMainWindow):
         self.run_op(op, e.backend, [e])
 
     # ------------------------------------------------------------ balíčky ze souboru
+    def notify(self, text):
+        if IS_WIN:
+            from PyQt6.QtWidgets import QSystemTrayIcon
+            if not hasattr(self, "_tray"):
+                self._tray = QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull()
+                                             else QApplication.windowIcon(), self)
+                self._tray.activated.connect(lambda *_: (self.showNormal(), self.activateWindow()))
+            self._tray.show()
+            self._tray.showMessage(APP_NAME, text)
+        elif which("notify-send"):
+            launch_detached(["notify-send", "-a", APP_NAME, "-i", "system-software-update", APP_NAME, text])
+
+    def _auto_setup_windows(self):
+        """Windows: Chocolatey se při prvním spuštění nainstaluje samo (jedno UAC okno)."""
+        from ..backends.choco import choco_exe
+        if self.cfg["choco_setup_done"] or not self.cfg["backends"].get("choco", True):
+            return
+        if choco_exe():
+            self.cfg["choco_setup_done"] = True
+            return
+        op = self.store.backends["choco"].setup_op()
+
+        def after(ok):
+            self.cfg["choco_setup_done"] = True       # neopakovat při každém startu (ručně v Nastavení)
+            if ok:
+                self.statusBar().showMessage("Chocolatey nainstalováno.", 8000)
+        self.runner.add(op, lambda ok: (after(ok), self.store.refresh_state("choco")))
+        self.jobs.show()
+        self.statusBar().showMessage("Instaluji Chocolatey – potvrďte oprávnění správce (UAC)…", 15000)
+
     def choose_files(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Vyberte balíčky", os.path.expanduser("~"),
-                                                pkgfile.FILE_FILTER)
+        flt = __import__("linuxstore.backends.winfile", fromlist=["x"]).FILE_FILTER if IS_WIN else pkgfile.FILE_FILTER
+        files, _ = QFileDialog.getOpenFileNames(self, "Vyberte balíčky", os.path.expanduser("~"), flt)
         if files:
             self.open_files(files)
 
@@ -652,6 +685,20 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        if IS_WIN:
+            from ..backends import winfile
+            ok = [p for p in paths if winfile.detect_type(p)]
+            if not ok:
+                QMessageBox.warning(self, APP_NAME, "Nepodporovaný typ souboru (podporováno: .msi, .exe, .msix, .appx, .nupkg).")
+                return
+            names = "\n".join(os.path.basename(p) for p in ok)
+            if not from_shell and QMessageBox.question(self, "Instalace ze souboru", f"Nainstalovat?\n\n{names}") \
+                    != QMessageBox.StandardButton.Yes:
+                return
+            for p in ok:
+                op = winfile.install_op(p)
+                self.run_op(op, op.backend)
+            return
         if from_shell and self.cfg["file_autoinstall"]:
             # dvojklik ve správci souborů → rovnou instalovat, dialog jen při problému
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -699,7 +746,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(msg, 8000)
 
     def dragEnterEvent(self, ev):
-        if ev.mimeData().hasUrls() and any(pkgfile.detect_type(u.toLocalFile())
+        det = __import__("linuxstore.backends.winfile", fromlist=["x"]).detect_type if IS_WIN else pkgfile.detect_type
+        if ev.mimeData().hasUrls() and any(det(u.toLocalFile())
                                            for u in ev.mimeData().urls() if u.isLocalFile()):
             ev.acceptProposedAction()
 

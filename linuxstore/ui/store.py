@@ -206,6 +206,27 @@ class AppStore(QObject):
         self._mark_updates(bid)
         self.changed.emit()
 
+    def load_details(self, entry, cb=None):
+        b = self.backends.get(entry.backend)
+        if not b or entry.extra.get("_details"):
+            return
+        entry.extra["_details"] = True
+
+        def done(d):
+            if d:
+                for k, v in d.items():
+                    if not v:
+                        continue
+                    if k in ("name", "icon") and getattr(entry, k):
+                        if k == "icon" and entry.icon.startswith("theme:"):
+                            entry.icon = v
+                        continue
+                    setattr(entry, k, v)
+            if cb:
+                cb(entry)
+            self.changed.emit()
+        self._start(lambda log: b.details(entry), done)
+
     def live_search(self, query):
         for bid, b in self.backends.items():
             if not b.live_search or not self.enabled(bid):
@@ -272,6 +293,10 @@ class AppStore(QObject):
             res = []
             for g in groups.values():
                 g.sort(key=lambda x: (not x.installed, prio.get(x.backend, 9), not x.icon))
+                if not g[0].icon:                      # ikonu si půjčit z jiného zdroje (winget nemá ikony)
+                    donor = next((x.icon for x in g[1:] if x.icon), "")
+                    if donor:
+                        g[0].icon = donor
                 res.append((g[0], len(g) - 1))
         else:
             res = [(e, 0) for e in res]

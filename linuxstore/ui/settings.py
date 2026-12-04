@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
                              QFormLayout, QDialogButtonBox, QInputDialog, QMessageBox, QFrame,
                              QSpinBox)
 
-from ..core import ICON_CACHE
+from ..core import ICON_CACHE, IS_WIN
 from .theme import THEMES
 from ..backends.flatpak import KNOWN_REMOTES
 from ..backends.web import available_browsers
@@ -61,6 +61,7 @@ class SettingsPage(QWidget):
         t.setObjectName("pageTitle")
         self.lay.addWidget(t)
 
+        self._linux_groups = []
         # --- vzhled
         g = QGroupBox("Vzhled")
         h = QHBoxLayout(g)
@@ -119,6 +120,7 @@ class SettingsPage(QWidget):
 
         # --- flatpak
         g = QGroupBox("Flatpak repozitáře")
+        self._linux_groups.append(g)
         v = QVBoxLayout(g)
         self.remotes = QTableWidget(0, 4)
         self.remotes.setHorizontalHeaderLabels(["Název", "Instalace", "URL", "Stav"])
@@ -194,6 +196,7 @@ class SettingsPage(QWidget):
 
         # --- vlastní balíčky
         g = QGroupBox("Vlastní balíčky a instalace ze souboru")
+        self._linux_groups.append(g)
         v = QVBoxLayout(g)
         v.addWidget(QLabel("Složky s vlastními balíčky (.rpm, .deb, .pkg.tar.zst, .flatpakref, .snap, .AppImage) – "
                            "zobrazí se jako zdroj „Vlastní balíčky“ včetně aktualizací:"))
@@ -230,6 +233,7 @@ class SettingsPage(QWidget):
 
         # --- AppImage
         g = QGroupBox("AppImage")
+        self._linux_groups.append(g)
         h = QHBoxLayout(g)
         h.addWidget(QLabel("Složka:"))
         self.ai_dir = QLineEdit(self.cfg["appimage_dir"])
@@ -246,6 +250,7 @@ class SettingsPage(QWidget):
 
         # --- Web
         g = QGroupBox("Webové aplikace")
+        self._linux_groups.append(g)
         h = QHBoxLayout(g)
         h.addWidget(QLabel("Prohlížeč:"))
         self.browser = QComboBox()
@@ -268,6 +273,17 @@ class SettingsPage(QWidget):
         h.addWidget(b)
         h.addStretch()
         self.lay.addWidget(g)
+        if IS_WIN:
+            for g in self._linux_groups:
+                g.hide()
+            g = QGroupBox("Instalace ze souboru")
+            h = QHBoxLayout(g)
+            b = QPushButton("📦  Instalovat ze souboru (.msi, .exe, .msix, .nupkg)…")
+            b.setObjectName("primary")
+            b.clicked.connect(self.open_files_requested)
+            h.addWidget(b)
+            h.addStretch()
+            self.lay.insertWidget(self.lay.count() - 1, g)
         self.lay.addStretch()
 
     # ------------------------------------------------------------
@@ -279,7 +295,7 @@ class SettingsPage(QWidget):
             w = self.src_grid.takeAt(0).widget()
             if w:
                 w.deleteLater()
-        native = self.store.backends["native"]
+        native = self.store.backends.get("native")
         for r, (bid, b) in enumerate(self.store.backends.items()):
             cb = QCheckBox(b.label)
             cb.setChecked(self.cfg["backends"].get(bid, True))
@@ -289,16 +305,27 @@ class SettingsPage(QWidget):
             st.setStyleSheet(f"color: {'#3cc47c' if ok else '#f0a030'};")
             self.src_grid.addWidget(cb, r, 0)
             self.src_grid.addWidget(st, r, 1)
-            if not ok and bid in ("flatpak", "snap") and native.available():
+            if IS_WIN and hasattr(b, "installed_ok") and not b.installed_ok():
+                st.setText("● katalog dostupný, samotné choco zatím nenainstalováno")
+                st.setStyleSheet("color: #f0a030;")
+            setup = b.setup_op() if (not ok or (hasattr(b, "installed_ok") and not b.installed_ok())) else None
+            if setup:
+                btn = QPushButton(f"Nainstalovat {b.label}")
+                btn.clicked.connect(lambda _, o=setup, bid=bid: self.op_requested.emit(o, bid))
+                self.src_grid.addWidget(btn, r, 2)
+            if native and not ok and bid in ("flatpak", "snap") and native.available():
                 btn = QPushButton("Nainstalovat podporu")
                 btn.clicked.connect(lambda _, w=bid: self.op_requested.emit(native.support_op(w), "reload"))
                 self.src_grid.addWidget(btn, r, 2)
-            if bid == "native" and ok and not native._files():
+            if native and bid == "native" and ok and not native._files():
                 btn = QPushButton("Nainstalovat AppStream data")
                 btn.clicked.connect(lambda: self.op_requested.emit(native.support_op("appstream"), "reload"))
                 self.src_grid.addWidget(btn, r, 2)
         self.src_grid.setColumnStretch(1, 1)
 
+        if IS_WIN:
+            self._refresh_prio()
+            return
         # remotes
         fp = self.store.backends["flatpak"]
         rem = fp.remotes() if fp.available() else []
@@ -308,12 +335,7 @@ class SettingsPage(QWidget):
                 self.remotes.setItem(i, j, QTableWidgetItem(val))
         self.remotes.resizeColumnToContents(0)
 
-        # priorita
-        self.prio.clear()
-        for bid in self.cfg["priority"]:
-            if bid in self.store.backends:
-                self.prio.addItem(self.store.backends[bid].label)
-                self.prio.item(self.prio.count() - 1).setData(Qt.ItemDataRole.UserRole, bid)
+        self._refresh_prio()
 
         # prohlížeče
         self.browser.blockSignals(True)
@@ -328,6 +350,13 @@ class SettingsPage(QWidget):
         except TypeError:
             pass
         self.browser.currentTextChanged.connect(lambda t: self.cfg.__setitem__("web_browser", t))
+
+    def _refresh_prio(self):
+        self.prio.clear()
+        for bid in self.cfg["priority"]:
+            if bid in self.store.backends:
+                self.prio.addItem(self.store.backends[bid].label)
+                self.prio.item(self.prio.count() - 1).setData(Qt.ItemDataRole.UserRole, bid)
 
     def _refresh_local_dirs(self):
         self.local_dirs.clear()

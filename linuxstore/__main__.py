@@ -26,7 +26,8 @@ def main():
     files = _file_args(sys.argv[1:])
     log(f"start {VERSION} argv={sys.argv[1:]} cwd={os.getcwd()} soubory={files}")
     app = QApplication(sys.argv)
-    server_name = f"linuxstore-{os.getuid()}"
+    import getpass
+    server_name = f"linuxstore-{getpass.getuser()}"
 
     def excepthook(t, v, tb):
         text = "".join(traceback.format_exception(t, v, tb))
@@ -58,6 +59,12 @@ def main():
     app.setApplicationDisplayName(APP_NAME)
     app.setDesktopFileName("linuxstore")
     app.setStyle("Fusion")
+    from PyQt6.QtGui import QIcon
+    from .core import resource_path
+    for ic in ("linuxstore.ico", "linuxstore.svg"):
+        if os.path.exists(resource_path("data", ic)):
+            app.setWindowIcon(QIcon(resource_path("data", ic)))
+            break
     theme.apply(app, Config()["theme"])
     w = MainWindow()
     w.show()

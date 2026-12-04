@@ -8,7 +8,7 @@ from ..core import human_size, open_url
 from . import theme
 
 BACKEND_LABEL = {"native": "Systém", "flatpak": "Flatpak", "snap": "Snap", "appimage": "AppImage", "web": "Web",
-                 "local": "Vlastní balíčky", "aur": "AUR"}
+                 "local": "Vlastní balíčky", "aur": "AUR", "winget": "winget", "choco": "Chocolatey"}
 
 
 class DetailPage(QWidget):
@@ -157,6 +157,11 @@ class DetailPage(QWidget):
     def _fill(self, e):
         self.entry = e
         b = self.store.backends.get(e.backend)
+        if b and type(b).details is not __import__("linuxstore.backends.base", fromlist=["Backend"]).Backend.details \
+                and not e.extra.get("_details"):
+            self.store.load_details(e, lambda ent: self.entry is ent and self._fill(ent))
+            if not e.description:
+                e.description = "<p style='color:gray'>Načítám podrobnosti…</p>"
         self.name.setText(html.escape(e.name))
         self.dev.setText(html.escape(e.developer or ""))
         self.summary.setText(html.escape(e.summary or ""))

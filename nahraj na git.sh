@@ -59,12 +59,44 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: arch, path: dist/*.pkg.tar.* }
 
+  windows:
+    name: Windows (WinStore)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Závislosti
+        run: python -m pip install --upgrade PyQt6 pyinstaller pillow
+      - name: Ikona
+        run: python packaging/windows/make_ico.py
+      - name: PyInstaller
+        run: >
+          python -m PyInstaller --noconfirm --clean --windowed --name WinStore
+          --icon data/linuxstore.ico --add-data "data;data"
+          --hidden-import PyQt6.QtSvg --hidden-import PyQt6.QtNetwork winstore.py
+      - name: Instalátor (NSIS) + portable zip
+        shell: pwsh
+        run: |
+          $v = python -c "from linuxstore.core import VERSION; print(VERSION)"
+          Compress-Archive -Force -Path dist\WinStore\* -DestinationPath "dist\WinStore-portable-$v.zip"
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress; }
+          & $nsis "/DVERSION=$v" packaging\windows\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/WinStore-Setup-*.exe
+            dist/WinStore-portable-*.zip
+
   release:
     name: Vydání (Release)
-    needs: [rpm, deb, arch]
+    needs: [rpm, deb, arch, windows]
     runs-on: ubuntu-latest
     # vydat i když selže jen některý balíček
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.rpm.result == 'success' || needs.deb.result == 'success' || needs.arch.result == 'success') }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.rpm.result == 'success' || needs.deb.result == 'success' || needs.arch.result == 'success' || needs.windows.result == 'success') }}
     steps:
       - uses: actions/checkout@v4
       - name: Verze z linuxstore/core.py
@@ -81,10 +113,11 @@ jobs:
           overwrite_files: true
           files: dist/*
           body: |
-            Balíčky Linux Store ${{ steps.ver.outputs.v }}
+            Balíčky Linux Store / WinStore ${{ steps.ver.outputs.v }}
             - **Fedora / RHEL / openSUSE:** `sudo dnf install ./linuxstore-*.noarch.rpm`
             - **Debian / Ubuntu / Kubuntu / Neon / Mint:** `sudo apt install ./linuxstore_*_all.deb`
             - **Arch / Manjaro:** `sudo pacman -U linuxstore-*.pkg.tar.zst`
+            - **Windows 10/11 (WinStore – winget + Chocolatey):** `WinStore-Setup-*.exe`, nebo bez instalace `WinStore-portable-*.zip`
 WORKFLOW
 
 [ -d .git ] || git init -q -b main
@@ -136,7 +169,7 @@ if command -v gh >/dev/null && ls dist/*"$VER"* >/dev/null 2>&1; then
             --title "Linux Store $VER" \
             --notes "Fedora / openSUSE: sudo dnf install ./linuxstore-$VER-1.noarch.rpm
 Debian / Ubuntu / Kubuntu / Neon / Mint: sudo apt install ./linuxstore_${VER}_all.deb
-Arch / Manjaro: balíček doplní GitHub Actions za pár minut"
+Arch / Manjaro a Windows (WinStore): doplní GitHub Actions za pár minut"
     fi
     if [ $? -eq 0 ]; then
         echo "✔ Release v$VER: https://github.com/$USER_GH/$REPO/releases/tag/v$VER"
