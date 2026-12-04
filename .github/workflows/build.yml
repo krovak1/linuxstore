@@ -49,7 +49,8 @@ jobs:
     name: Vydání (Release)
     needs: [rpm, deb, arch]
     runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request'
+    # vydat i když selže jen některý balíček
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.rpm.result == 'success' || needs.deb.result == 'success' || needs.arch.result == 'success') }}
     steps:
       - uses: actions/checkout@v4
       - name: Verze z linuxstore/core.py
