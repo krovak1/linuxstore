@@ -1,0 +1,19 @@
+LINUX STORE 1.2.1
+=================
+
+Hotové balíčky (složka dist/):
+  Fedora / openSUSE ............ sudo dnf install ./dist/linuxstore-1.2.1-1.noarch.rpm
+  Debian / Ubuntu / Neon / Mint  sudo apt install ./dist/linuxstore_1.2.1_all.deb
+  Arch / Manjaro ............... ./build-arch.sh  →  sudo pacman -U dist/linuxstore-*.pkg.tar.zst
+
+Spuštění bez instalace:          ./spustit.sh
+Instalace bez balíčku:           ./install.sh      (odinstalace ./uninstall.sh)
+
+Sestavení balíčků znovu:         ./build-rpm.sh  ./build-deb.sh  ./build-arch.sh  (nebo ./build-all.sh)
+
+Nahrání na GitHub + Release:     ./nahraj\ na\ git.sh
+  - připojí se k existujícímu repozitáři krovak1/linuxstore (nebo ho založí)
+  - nahraje zdrojáky i workflow .github/workflows/build.yml
+  - přes gh hned vytvoří Release v1.2.1 s RPM a DEB z dist/
+  - GitHub Actions pak automaticky sestaví RPM, DEB i Arch balíček a doplní je do Release
+  Nová verze = zvednout VERSION v linuxstore/core.py, ./build-all.sh, ./nahraj\ na\ git.sh

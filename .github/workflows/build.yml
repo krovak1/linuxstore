@@ -1,0 +1,72 @@
+name: Sestavení balíčků
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rpm:
+    name: RPM (Fedora)
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - run: dnf install -y rpm-build python3 tar gzip git
+      - uses: actions/checkout@v4
+      - run: ./build-rpm.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: rpm, path: dist/*.rpm }
+
+  deb:
+    name: DEB (Ubuntu/Debian)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: dist/*.deb }
+
+  arch:
+    name: Arch / Manjaro
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git
+      - uses: actions/checkout@v4
+      - name: makepkg (nesmí běžet jako root)
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && ./build-arch.sh"
+      - uses: actions/upload-artifact@v4
+        with: { name: arch, path: dist/*.pkg.tar.* }
+
+  release:
+    name: Vydání (Release)
+    needs: [rpm, deb, arch]
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verze z linuxstore/core.py
+        id: ver
+        run: echo "v=$(python3 -c 'from linuxstore.core import VERSION; print(VERSION)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: Linux Store ${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
+          files: dist/*
+          body: |
+            Balíčky Linux Store ${{ steps.ver.outputs.v }}
+            - **Fedora / RHEL / openSUSE:** `sudo dnf install ./linuxstore-*.noarch.rpm`
+            - **Debian / Ubuntu / Kubuntu / Neon / Mint:** `sudo apt install ./linuxstore_*_all.deb`
+            - **Arch / Manjaro:** `sudo pacman -U linuxstore-*.pkg.tar.zst`
