@@ -555,9 +555,7 @@ class MainWindow(QMainWindow):
         if not apps:
             return
         if action == "remove":
-            names = ", ".join(e.name for e in apps[:15]) + ("…" if len(apps) > 15 else "")
-            if QMessageBox.question(self, "Odebrat vybrané", f"Opravdu odebrat {len(apps)} aplikací?\n\n{names}") \
-                    != QMessageBox.StandardButton.Yes:
+            if not self._confirm_remove(apps):
                 return
         by_backend = {}
         for e in apps:
@@ -571,6 +569,39 @@ class MainWindow(QMainWindow):
             self.model.selected.pop(e.key, None)
         self.view.viewport().update()
         self._update_selbar()
+
+    # ------------------------------------------------------------ odebrání s náhledem
+    CRITICAL = ("kernel", "linux", "systemd", "glibc", "dnf", "rpm", "apt", "dpkg", "pacman", "zypper",
+                "plasma-desktop", "plasma-workspace", "gnome-shell", "sddm", "gdm", "xorg-x11-server",
+                "mesa", "NetworkManager", "network-manager", "sudo", "polkit", "bash", "coreutils", "python3",
+                "kwin", "pipewire", "dbus", "grub2", "shim", "firmware")
+
+    def _confirm_remove(self, apps):
+        names = ", ".join(e.name for e in apps[:15]) + ("…" if len(apps) > 15 else "")
+        pkgs = [e.id for e in apps if e.backend in ("native", "local")]
+        native = self.store.backends.get("native")
+        extra, crit = [], []
+        if pkgs and native and native.available():
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                will = native.remove_preview(pkgs)
+            finally:
+                QApplication.restoreOverrideCursor()
+            extra = [n for n in will if n not in pkgs]
+            crit = [n for n in will if any(n == c or n.startswith(c + "-") or n.startswith(c + "_")
+                                           for c in self.CRITICAL)]
+            log(f"náhled odebrání {pkgs}: {will}")
+        msg = f"Opravdu odebrat {len(apps)} {'aplikaci' if len(apps) == 1 else 'aplikací'}?\n\n{names}"
+        if extra:
+            shown = ", ".join(extra[:40]) + (f" … (+{len(extra) - 40})" if len(extra) > 40 else "")
+            msg += f"\n\nSpolu s nimi se odebere ještě {len(extra)} balíčků:\n{shown}"
+        box = QMessageBox(QMessageBox.Icon.Warning if (extra or crit) else QMessageBox.Icon.Question,
+                          "Odebrat", msg, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        if crit:
+            box.setInformativeText("⚠ POZOR: odebrání zasáhne důležité systémové balíčky: " + ", ".join(crit[:10]) +
+                                   "\nTo může poškodit systém. Pokračujte jen pokud přesně víte, co děláte.")
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec() == QMessageBox.StandardButton.Yes
 
     # ------------------------------------------------------------ akce
     def run_op(self, op, after=None, apps=None):
@@ -624,8 +655,7 @@ class MainWindow(QMainWindow):
         if e.key in self.model.busy:
             return
         if action == "remove":
-            if QMessageBox.question(self, "Odebrat", f"Opravdu odebrat {e.name} "
-                                    f"({BACKEND_LABEL.get(e.backend)})?") != QMessageBox.StandardButton.Yes:
+            if not self._confirm_remove([e]):
                 return
             op = b.remove(e)
         elif action == "install":

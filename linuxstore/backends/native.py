@@ -98,7 +98,135 @@ class NativeBackend(Backend):
                 res[p[0]] = None          # None = nevytvářet samostatnou položku (jen knihovny atd.)
                 if len(p) > 1:
                     self._versions[p[0]] = p[1]
+        # aplikace s ikonou v nabídce (i vlastní RPM/DEB mimo katalog) → samostatná položka k odinstalaci
+        try:
+            for pkg, desks in self._desktop_apps().items():
+                if pkg not in res:
+                    continue
+                e = self._desktop_entry(pkg, desks)
+                if e:
+                    res[pkg] = e
+        except Exception as ex:  # noqa
+            from ..core import log
+            log(f"desktop apps: {ex}")
         return res
+
+    # ------------------------------------------------------------ aplikace podle .desktop souborů
+    APP_DIRS = ("/usr/share/applications/", "/usr/local/share/applications/")
+
+    def _desktop_apps(self):
+        """{balíček: [cesty .desktop]} pro všechny balíčky, které instalují položku do nabídky."""
+        owners = {}
+
+        def add(pkg, path):
+            if path.endswith(".desktop") and path.startswith(self.APP_DIRS):
+                owners.setdefault(pkg, []).append(path)
+        if self.pm in ("dnf", "zypper", "rpm-ostree"):
+            rc, out, _ = run(["rpm", "-qa", "--qf", "[%{=NAME}\t%{FILENAMES}\n]"], timeout=180)
+            for l in out.splitlines():
+                if "/applications/" in l:
+                    pkg, _, path = l.partition("\t")
+                    add(pkg, path)
+        elif self.pm == "apt":
+            for lst in glob.glob("/var/lib/dpkg/info/*.list"):
+                pkg = os.path.basename(lst)[:-5].split(":")[0]
+                try:
+                    with open(lst, encoding="utf-8", errors="replace") as f:
+                        for path in f:
+                            if "/applications/" in path:
+                                add(pkg, path.strip())
+                except OSError:
+                    pass
+        elif self.pm == "pacman":
+            rc, out, _ = run(["pacman", "-Ql"], timeout=180)
+            for l in out.splitlines():
+                if "/applications/" in l:
+                    pkg, _, path = l.partition(" ")
+                    add(pkg, path)
+        return owners
+
+    @staticmethod
+    def _parse_desktop(path):
+        d, sect = {}, None
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("["):
+                        sect = line
+                        continue
+                    if sect == "[Desktop Entry]" and "=" in line:
+                        k, v = line.split("=", 1)
+                        d.setdefault(k.strip(), v.strip())
+        except OSError:
+            return None
+        return d
+
+    def _desktop_entry(self, pkg, paths):
+        best = None
+        for path in sorted(paths):
+            d = self._parse_desktop(path)
+            if not d or d.get("Type", "Application") != "Application":
+                continue
+            if d.get("NoDisplay", "").lower() == "true" or d.get("Hidden", "").lower() == "true":
+                continue
+            # hlavní položka = ta, jejíž soubor se nejvíc podobá názvu balíčku
+            score = 0 if pkg.lower() in os.path.basename(path).lower() else 1
+            if best is None or score < best[0]:
+                best = (score, path, d)
+        if not best:
+            return None
+        _, path, d = best
+        icon = d.get("Icon", "")
+        icon = icon if icon.startswith("/") else (f"theme:{icon}" if icon else "")
+        cats = [c for c in d.get("Categories", "").split(";") if c]
+        name = d.get("Name[cs]") or d.get("Name") or pkg
+        summary = d.get("Comment[cs]") or d.get("Comment") or d.get("GenericName[cs]") or d.get("GenericName", "")
+        return AppEntry(backend=self.id, id=pkg, name=name, summary=summary, icon=icon,
+                        categories=normalize_categories(cats), version=self._versions.get(pkg, ""),
+                        origin="nainstalováno", developer=pkg,
+                        description=f"<p>{summary}</p><p style='color:gray'>Balíček <b>{pkg}</b> · {path}</p>",
+                        extra={"desktop": os.path.basename(path), "installed_version": self._versions.get(pkg, "")})
+
+    # ------------------------------------------------------------ náhled odebrání
+    def remove_preview(self, pkgs):
+        """Seznam balíčků, které by se odebraly spolu s pkgs (dnf/apt/pacman/zypper „nanečisto“)."""
+        pkgs = list(pkgs)
+        names = []
+        if self.pm == "dnf":
+            rc, out, _ = run(["dnf5" if which("dnf5") else "dnf", "remove", "--assumeno"] + pkgs, timeout=180)
+            on = False
+            for l in out.splitlines():
+                low = l.strip().lower()
+                if low.startswith("removing") or low.startswith("odebírání"):
+                    on = True
+                    continue
+                if low.startswith("transaction summary") or low.startswith("souhrn") or not l.strip():
+                    if names and (low.startswith("transaction") or low.startswith("souhrn")):
+                        break
+                    continue
+                if on and l.startswith(" "):
+                    t = l.split()
+                    if len(t) >= 4 and t[0] not in names:
+                        names.append(t[0])
+        elif self.pm == "apt":
+            rc, out, _ = run(["apt-get", "-s", "remove"] + pkgs, timeout=120)
+            names = [l.split()[1] for l in out.splitlines() if l.startswith("Remv ")]
+        elif self.pm == "pacman":
+            rc, out, _ = run(["pacman", "-Rsp", "--print-format", "%n"] + pkgs, timeout=120)
+            names = [l.strip() for l in out.splitlines() if l.strip() and " " not in l.strip()]
+        elif self.pm == "zypper":
+            rc, out, _ = run(["zypper", "-n", "rm", "--dry-run"] + pkgs, timeout=180)
+            grab = False
+            for l in out.splitlines():
+                if "going to be REMOVED" in l:
+                    grab = True
+                    continue
+                if grab:
+                    if not l.strip():
+                        break
+                    names += l.split()
+        return names
 
     _versions = {}
 
