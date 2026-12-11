@@ -113,6 +113,36 @@ class SettingsPage(QWidget):
         v.addLayout(h)
         self.lay.addWidget(g)
 
+        # --- GitHub
+        g = QGroupBox("GitHub – aplikace z GitHub Releases")
+        v = QVBoxLayout(g)
+        v.addWidget(QLabel("Účty (všechny jejich repozitáře) nebo jednotlivé repozitáře. Zobrazí se ty, které mají "
+                           "ve vydání balíček pro tento systém:"))
+        h = QHBoxLayout()
+        self.gh_list = QListWidget()
+        self.gh_list.setMaximumHeight(120)
+        h.addWidget(self.gh_list, 1)
+        vb = QVBoxLayout()
+        b = QPushButton("+ Přidat…")
+        b.setObjectName("primary")
+        b.clicked.connect(self.ask_add_github)
+        b2 = QPushButton("Odebrat")
+        b2.clicked.connect(self._remove_github)
+        vb.addWidget(b)
+        vb.addWidget(b2)
+        vb.addStretch()
+        h.addLayout(vb)
+        v.addLayout(h)
+        h = QHBoxLayout()
+        h.addWidget(QLabel("GitHub token (nepovinné, zvýší limit 60 → 5000 dotazů/h):"))
+        self.gh_token = QLineEdit(self.cfg["github_token"] or "")
+        self.gh_token.setEchoMode(QLineEdit.EchoMode.Password)
+        self.gh_token.setPlaceholderText("ghp_…  (stačí token bez oprávnění)")
+        self.gh_token.editingFinished.connect(lambda: self.cfg.__setitem__("github_token", self.gh_token.text().strip()))
+        h.addWidget(self.gh_token, 1)
+        v.addLayout(h)
+        self.lay.addWidget(g)
+
         # --- zdroje
         self.g_src = QGroupBox("Zdroje aplikací")
         self.src_grid = QGridLayout(self.g_src)
@@ -289,6 +319,7 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------
     def refresh(self):
         self._refresh_ignored()
+        self._refresh_github()
         self._refresh_local_dirs()
         # zdroje
         while self.src_grid.count():
@@ -350,6 +381,49 @@ class SettingsPage(QWidget):
         except TypeError:
             pass
         self.browser.currentTextChanged.connect(lambda t: self.cfg.__setitem__("web_browser", t))
+
+    # ------------------------------------------------------------ GitHub
+    def _gh_sources(self):
+        from ..backends.github import DEFAULT_SOURCES
+        s = self.cfg["github_sources"]
+        return list(DEFAULT_SOURCES if s is None else s)
+
+    def _refresh_github(self):
+        self.gh_list.clear()
+        for s in self._gh_sources():
+            self.gh_list.addItem(("👤  " if "/" not in s else "📦  ") + s)
+
+    def ask_add_github(self):
+        from ..backends.github import parse_source
+        text, ok = QInputDialog.getText(self, "Přidat GitHub zdroj",
+                                        "Repozitář nebo účet:\n"
+                                        "  • https://github.com/vlastnik/repozitar\n"
+                                        "  • vlastnik/repozitar\n"
+                                        "  • vlastnik  (všechny jeho repozitáře)")
+        if not ok or not text.strip():
+            return
+        src = parse_source(text)
+        if not src:
+            QMessageBox.warning(self, "GitHub", "Tohle nevypadá jako GitHub repozitář ani účet.")
+            return
+        cur = self._gh_sources()
+        if src.lower() in (c.lower() for c in cur):
+            QMessageBox.information(self, "GitHub", f"{src} už v seznamu je.")
+            return
+        self.cfg["github_sources"] = cur + [src]
+        self._refresh_github()
+        self.store.load_backend("github")
+        self.filters_changed.emit()
+
+    def _remove_github(self):
+        it = self.gh_list.currentItem()
+        if not it:
+            return
+        src = it.text().split("  ", 1)[-1]
+        self.cfg["github_sources"] = [s for s in self._gh_sources() if s != src]
+        self._refresh_github()
+        self.store.load_backend("github")
+        self.filters_changed.emit()
 
     def _refresh_prio(self):
         self.prio.clear()

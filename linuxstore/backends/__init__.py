@@ -8,11 +8,12 @@ from .aur import AurBackend
 
 from .winget import WingetBackend
 from .choco import ChocoBackend
+from .github import GithubBackend
 from ..core import IS_WIN
 
-BACKEND_CLASSES = ([WingetBackend, ChocoBackend] if IS_WIN else
-                   [FlatpakBackend, NativeBackend, LocalBackend, AurBackend, SnapBackend, AppImageBackend,
-                    WebBackend])
+BACKEND_CLASSES = ([GithubBackend, WingetBackend, ChocoBackend] if IS_WIN else
+                   [GithubBackend, FlatpakBackend, NativeBackend, LocalBackend, AurBackend, SnapBackend,
+                    AppImageBackend, WebBackend])
 
 
 def create_backends(config):

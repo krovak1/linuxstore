@@ -8,7 +8,8 @@ from ..core import human_size, open_url
 from . import theme
 
 BACKEND_LABEL = {"native": "Systém", "flatpak": "Flatpak", "snap": "Snap", "appimage": "AppImage", "web": "Web",
-                 "local": "Vlastní balíčky", "aur": "AUR", "winget": "winget", "choco": "Chocolatey"}
+                 "local": "Vlastní balíčky", "aur": "AUR", "winget": "winget", "choco": "Chocolatey",
+                 "github": "GitHub"}
 
 
 class DetailPage(QWidget):

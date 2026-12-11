@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 _REAL_WIN = sys.platform.startswith("win")
 IS_WIN = _REAL_WIN or os.environ.get("WINSTORE_PREVIEW") == "1"     # náhled Windows UI na Linuxu (vývoj)
 APP_NAME = "WinStore" if IS_WIN else "Linux Store"
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 USER_AGENT = f"LinuxStore/{VERSION} (+https://github.com/krovak1)"
 
 HOME = os.path.expanduser("~")
@@ -112,11 +112,13 @@ class AppEntry:
 # ---------------------------------------------------------------- konfigurace
 DEFAULT_CONFIG = {
     "backends": {"flatpak": True, "snap": True, "appimage": True, "native": True, "web": True,
-                 "local": True, "aur": True, "winget": True, "choco": True},
+                 "local": True, "aur": True, "winget": True, "choco": True, "github": True},
     "disabled_origins": [],
     "merge_duplicates": True,
-    "priority": (["winget", "choco"] if IS_WIN else
-                 ["flatpak", "native", "local", "aur", "snap", "appimage", "web"]),
+    "priority": (["github", "winget", "choco"] if IS_WIN else
+                 ["github", "flatpak", "native", "local", "aur", "snap", "appimage", "web"]),
+    "github_sources": None,           # None = výchozí ["krovak1"]
+    "github_token": "",
     "choco_setup_done": False,
     "local_dirs": [],
     "mime_registered": False,

@@ -271,7 +271,7 @@ class AppDelegate(QStyledItemDelegate):
 
         lbl = {"native": "Systém", "flatpak": "Flatpak", "snap": "Snap", "appimage": "AppImage",
                "web": "Web", "local": "Vlastní", "aur": "AUR", "winget": "winget",
-               "choco": "Chocolatey"}.get(e.backend, e.backend)
+               "choco": "Chocolatey", "github": "GitHub"}.get(e.backend, e.backend)
         bx += self._badge(p, bx, by, lbl, bcolor, fm2)
         if alts:
             bx += self._badge(p, bx, by, f"+{alts}", "#7f8896", fm2)

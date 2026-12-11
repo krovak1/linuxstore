@@ -214,6 +214,13 @@ class AppStore(QObject):
 
         def done(d):
             if d:
+                if d.get("description_md"):
+                    from PyQt6.QtGui import QTextDocument
+                    doc = QTextDocument()
+                    doc.setMarkdown(d.pop("description_md"))
+                    html = doc.toHtml()
+                    html = html[html.find("<body"):] if "<body" in html else html
+                    d["description"] = html
                 for k, v in d.items():
                     if not v:
                         continue
