@@ -4,7 +4,8 @@ import html
 from PyQt6.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
 
 from ..backends import create_backends
-from ..core import AppEntry
+from ..core import AppEntry, IS_WIN
+from ..recommended import curated_rank
 
 
 class _TaskSig(QObject):
@@ -204,6 +205,7 @@ class AppStore(QObject):
                 ie.extra["_inst_only"] = True
                 self.entries[ie.key] = ie
         self._mark_updates(bid)
+        self._rank(bid)
         self.changed.emit()
 
     def load_details(self, entry, cb=None):
@@ -234,6 +236,18 @@ class AppStore(QObject):
             self.changed.emit()
         self._start(lambda log: b.details(entry), done)
 
+    def _rank(self, bid):
+        """Doporučení: pořadí v ručním seznamu must-have + percentil oblíbenosti v rámci zdroje."""
+        plat = "windows" if IS_WIN else "linux"
+        ents = [e for e in self.entries.values() if e.backend == bid]
+        vals = sorted(e.extra.get("pop_raw") or 0 for e in ents if (e.extra.get("pop_raw") or 0) > 0)
+        n = len(vals)
+        import bisect
+        for e in ents:
+            e.extra["rec"] = None if bid == "web" else curated_rank(e, plat)   # web zástupci nejsou „ta“ aplikace
+            v = e.extra.get("pop_raw") or 0
+            e.extra["pop"] = (bisect.bisect_left(vals, v) + 1) / n if v > 0 and n else 0.0
+
     def live_search(self, query):
         for bid, b in self.backends.items():
             if not b.live_search or not self.enabled(bid):
@@ -250,6 +264,7 @@ class AppStore(QObject):
                         self.entries[e.key] = e
                         added = True
                 if added:
+                    self._rank(bid)
                     self.changed.emit()
             self._start(lambda log, b=b: b.search(query), done)
 
@@ -293,6 +308,17 @@ class AppStore(QObject):
                 continue
             res.append(e)
 
+        # oblíbenost a doporučení skupiny stejných aplikací (napříč zdroji)
+        gpop, grec = {}, {}
+        for e in self.entries.values():
+            mk = e.merge_key
+            p = e.extra.get("pop") or 0.0
+            if p > gpop.get(mk, 0.0):
+                gpop[mk] = p
+            r = e.extra.get("rec")
+            if r is not None and (mk not in grec or r < grec[mk]):
+                grec[mk] = r
+
         groups = {}
         if merge and mode not in ("updates", "ignored"):
             for e in res:
@@ -308,17 +334,28 @@ class AppStore(QObject):
         else:
             res = [(e, 0) for e in res]
 
+        for e, _ in res:
+            e.extra["rec_show"] = grec.get(e.merge_key)
+
         def rel(item):
             e = item[0]
             n = e.name.lower()
+            mk = e.merge_key
             if text:
                 s = 0 if n == text else 1 if n.startswith(text) else 2 if text in n else 3
             else:
                 s = 0
-            return (s, not e.icon, not (e.screenshots or e.description), n)
+            r = grec.get(mk)
+            return (s, r if r is not None else 10_000, -round(gpop.get(mk, 0.0), 3),
+                    not e.icon, not (e.screenshots or e.description), n)
+
+        def popular(item):
+            e = item[0]
+            return (-gpop.get(e.merge_key, 0.0), grec.get(e.merge_key, 10_000), e.name.lower())
 
         keys = {
             "relevance": rel,
+            "popular": popular,
             "name": lambda i: i[0].name.lower(),
             "name_desc": lambda i: i[0].name.lower(),
             "source": lambda i: (prio.get(i[0].backend, 9), i[0].origin, i[0].name.lower()),

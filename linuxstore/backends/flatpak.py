@@ -83,7 +83,45 @@ class FlatpakBackend(Backend):
                     origin=name, screenshots=c["screenshots"],
                     extra={"scope": scope, "ref": c["bundle"]}))
             log(f"Flatpak: {name} načten")
+        # oblíbenost z Flathubu (instalace za poslední měsíc)
+        pop = self.flathub_popularity()
+        for a in apps:
+            v = pop.get(a.id) or pop.get(a.id.lower())
+            if v:
+                a.extra["pop_raw"] = v
         return apps
+
+    def flathub_popularity(self):
+        """{app_id: instalace za měsíc} z Flathub API (cache 24 h). Při chybě {}."""
+        import json
+        from ..core import cached_get, log as flog
+        res = {}
+        try:
+            for page in range(1, 5):
+                data = json.loads(cached_get(
+                    f"https://flathub.org/api/v2/collection/popular?page={page}&per_page=250",
+                    f"flathub_popular_{page}.json", 86400, timeout=30))
+                hits = data.get("hits", []) if isinstance(data, dict) else []
+                for i, h in enumerate(hits):
+                    aid = h.get("app_id") or h.get("id")
+                    if aid:
+                        res[aid] = h.get("installs_last_month") or max(1, 100000 - (page - 1) * 250 - i)
+                if len(hits) < 250:
+                    break
+        except Exception as e:  # noqa
+            flog(f"flathub popular: {e}")
+        if not res:
+            try:
+                data = json.loads(cached_get("https://flathub.org/api/v2/popular/last-month",
+                                             "flathub_popular_legacy.json", 86400, timeout=30))
+                items = data.get("hits", data) if isinstance(data, dict) else data
+                for i, it in enumerate(items or []):
+                    aid = it if isinstance(it, str) else (it.get("app_id") or it.get("id"))
+                    if aid:
+                        res[aid] = max(1, 100000 - i)
+            except Exception as e:  # noqa
+                flog(f"flathub popular legacy: {e}")
+        return res
 
     def installed(self):
         rc, out, _ = run(["flatpak", "list", "--app",

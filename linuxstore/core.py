@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 _REAL_WIN = sys.platform.startswith("win")
 IS_WIN = _REAL_WIN or os.environ.get("WINSTORE_PREVIEW") == "1"     # náhled Windows UI na Linuxu (vývoj)
 APP_NAME = "WinStore" if IS_WIN else "Linux Store"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 USER_AGENT = f"LinuxStore/{VERSION} (+https://github.com/krovak1)"
 
 HOME = os.path.expanduser("~")

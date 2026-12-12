@@ -1,4 +1,4 @@
-# Linux Store / WinStore 1.4.0
+# Linux Store / WinStore 1.5.0
 
 Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
 
@@ -44,6 +44,9 @@ apt (Debian, Ubuntu, Kubuntu, KDE Neon, Mint) · pacman (Arch, Manjaro, Endeavou
 (živé hledání v AUR, aktualizace AUR balíčků).
 
 ## Funkce
+- **Doporučené = opravdu doporučené** – nahoře ručně vybrané must-have aplikace (zvlášť pro Linux a Windows,
+  ★ doporučeno), dál podle skutečné oblíbenosti: instalace z Flathubu za poslední měsíc, stažení z Chocolatey,
+  hlasy v AUR, hvězdy na GitHubu (u sloučených aplikací se bere nejlepší zdroj). Nové řazení **Nejoblíbenější**.
 - **GitHub jako zdroj aplikací** – výchozí jsou všechny repozitáře účtu **krovak1**; přes **＋ GitHub** (nebo Nastavení)
   lze přidat další repozitář (`vlastnik/repo`, URL) nebo celý účet. Z posledního Release se vybere balíček pro tento
   systém (RPM / DEB / Arch / AppImage, na Windows instalátor), funguje instalace, aktualizace i odebrání,
@@ -76,8 +79,8 @@ sudo dnf install python3-pyqt6 appstream-data   # Fedora
 Instalace do systému: `./install.sh` (do /opt/linuxstore, příkaz `linuxstore`), odinstalace `./uninstall.sh`.
 
 ## Balíčky
-- `./build-rpm.sh` → `dist/linuxstore-1.4.0-1.noarch.rpm` (potřebuje `rpm-build`)
-- `./build-deb.sh` → `dist/linuxstore_1.4.0_all.deb`
+- `./build-rpm.sh` → `dist/linuxstore-1.5.0-1.noarch.rpm` (potřebuje `rpm-build`)
+- `./build-deb.sh` → `dist/linuxstore_1.5.0_all.deb`
 - `./build-arch.sh` → balíček pro Arch/Manjaro (`packaging/PKGBUILD`)
 - `./nahraj\ na\ git.sh` – nahraje na GitHub (krovak1/linuxstore)
 

@@ -275,6 +275,8 @@ class AppDelegate(QStyledItemDelegate):
         bx += self._badge(p, bx, by, lbl, bcolor, fm2)
         if alts:
             bx += self._badge(p, bx, by, f"+{alts}", "#7f8896", fm2)
+        if e.extra.get("rec_show") is not None and not e.installed and not busy:
+            bx += self._badge(p, bx, by, "★ doporučeno" if self.mode == "list" else "★", "#e0a800", fm2)
         if busy:
             bx += self._badge(p, bx, by, "ve frontě", theme.ACCENT, fm2)
         elif e.update:

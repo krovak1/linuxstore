@@ -19,7 +19,7 @@ from .pkgdialog import PackageDialog
 from ..backends import pkgfile
 from . import theme
 
-SORTS = [("relevance", "Doporučené"), ("name", "Název A → Z"), ("name_desc", "Název Z → A"),
+SORTS = [("relevance", "Doporučené"), ("popular", "Nejoblíbenější"), ("name", "Název A → Z"), ("name_desc", "Název Z → A"),
          ("source", "Podle zdroje"), ("installed", "Nainstalované nahoře"),
          ("sources_count", "Nejvíce zdrojů"), ("size", "Velikost")]
 

@@ -98,6 +98,7 @@ class ChocoBackend(Backend):
                 license=g("LicenseUrl"), origin="chocolatey", size=size,
                 categories=normalize_categories(tags),
                 extra={"downloads": int(g("DownloadCount") or 0) if g("DownloadCount").isdigit() else 0,
+                       "pop_raw": int(g("DownloadCount")) if g("DownloadCount").isdigit() else 0,
                        "tags": tags}))
         return apps, nxt
 

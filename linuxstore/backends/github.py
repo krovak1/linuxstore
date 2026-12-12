@@ -197,6 +197,7 @@ class GithubBackend(Backend):
             homepage=repo.get("homepage") or repo.get("html_url", ""), license=(repo.get("license") or {}).get("spdx_id") or "",
             origin=origin, size=info["size"],
             extra={"asset": asset["name"], "kind": kind, "stars": repo.get("stargazers_count", 0),
+                   "pop_raw": repo.get("stargazers_count", 0),
                    "repo_url": repo.get("html_url", ""), "pkgname": info["pkgname"]})
 
     @staticmethod

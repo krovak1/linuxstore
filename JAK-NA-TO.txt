@@ -1,9 +1,9 @@
-LINUX STORE / WINSTORE 1.4.0
+LINUX STORE / WINSTORE 1.5.0
 =================
 
 Hotové balíčky (složka dist/):
-  Fedora / openSUSE ............ sudo dnf install ./dist/linuxstore-1.4.0-1.noarch.rpm
-  Debian / Ubuntu / Neon / Mint  sudo apt install ./dist/linuxstore_1.4.0_all.deb
+  Fedora / openSUSE ............ sudo dnf install ./dist/linuxstore-1.5.0-1.noarch.rpm
+  Debian / Ubuntu / Neon / Mint  sudo apt install ./dist/linuxstore_1.5.0_all.deb
   Arch / Manjaro ............... ./build-arch.sh  →  sudo pacman -U dist/linuxstore-*.pkg.tar.zst
 
 Spuštění bez instalace:          ./spustit.sh
@@ -14,12 +14,12 @@ Sestavení balíčků znovu:         ./build-rpm.sh  ./build-deb.sh  ./build-arc
 Nahrání na GitHub + Release:     ./nahraj\ na\ git.sh
   - připojí se k existujícímu repozitáři krovak1/linuxstore (nebo ho založí)
   - nahraje zdrojáky i workflow .github/workflows/build.yml
-  - přes gh hned vytvoří Release v1.4.0 s RPM a DEB z dist/
+  - přes gh hned vytvoří Release v1.5.0 s RPM a DEB z dist/
   - GitHub Actions pak automaticky sestaví RPM, DEB i Arch balíček a doplní je do Release
   Nová verze = zvednout VERSION v linuxstore/core.py, ./build-all.sh, ./nahraj\ na\ git.sh
 
 WINDOWS (WinStore – winget + Chocolatey)
-  Instalátor / portable verzi sestaví GitHub Actions (Release: WinStore-Setup-1.4.0.exe, WinStore-portable-1.4.0.zip)
+  Instalátor / portable verzi sestaví GitHub Actions (Release: WinStore-Setup-1.5.0.exe, WinStore-portable-1.5.0.zip)
   Ručně na Windows:  build-windows.bat      (PyInstaller + NSIS)
   Bez sestavení:     spustit.bat            (potřebuje Python 3.10+)
   Chocolatey se při prvním spuštění nainstaluje samo (potvrdit UAC).

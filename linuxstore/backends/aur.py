@@ -40,7 +40,7 @@ class AurBackend(Backend):
             version=r.get("Version", ""), developer=r.get("Maintainer") or "bez správce",
             homepage=r.get("URL") or f"https://aur.archlinux.org/packages/{r['Name']}",
             origin="AUR", license=", ".join(r.get("License") or []), icon=f"theme:{r['Name']}",
-            extra={"votes": r.get("NumVotes", 0)})
+            extra={"votes": r.get("NumVotes", 0), "pop_raw": r.get("NumVotes", 0)})
 
     def _info(self, names):
         res = []
