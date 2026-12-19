@@ -11,6 +11,7 @@ import hashlib
 import platform
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 import concurrent.futures as cf
 from .base import Backend, Op
@@ -21,7 +22,8 @@ API = "https://api.github.com"
 RAW = "https://raw.githubusercontent.com"
 REGISTRY = os.path.join(DATA_DIR, "github.json")
 DL_DIR = os.path.join(CACHE_DIR, "github")
-CACHE_TTL = 3600
+CACHE_TTL = 6 * 3600          # + podmíněné dotazy (ETag) – odpověď 304 se do limitu nepočítá
+WEB = "https://github.com"
 DEFAULT_SOURCES = ["krovak1"]
 
 _M = platform.machine().lower()
@@ -90,15 +92,34 @@ class GithubBackend(Backend):
     def _api(self, path, ttl=CACHE_TTL):
         os.makedirs(DL_DIR, exist_ok=True)
         cf_ = os.path.join(DL_DIR, "api_" + hashlib.sha1(path.encode()).hexdigest() + ".json")
+        ef = cf_ + ".etag"
         if os.path.exists(cf_) and time.time() - os.path.getmtime(cf_) < ttl:
             with open(cf_, encoding="utf-8") as f:
                 return json.load(f)
+        if self._limited and os.path.exists(cf_):
+            with open(cf_, encoding="utf-8") as f:
+                return json.load(f)
+        if self._limited:
+            raise RuntimeError("GitHub API limit")
+        h = self._headers()
+        if os.path.exists(cf_) and os.path.exists(ef):
+            h["If-None-Match"] = open(ef, encoding="utf-8").read().strip()
         try:
-            data = json.loads(http_get(API + path, timeout=25, headers=self._headers()).decode("utf-8"))
+            req = urllib.request.Request(API + path, headers=h)
+            with urllib.request.urlopen(req, timeout=25) as r:
+                data = json.loads(r.read().decode("utf-8"))
+                etag = r.headers.get("ETag")
             with open(cf_, "w", encoding="utf-8") as f:
                 json.dump(data, f)
+            if etag:
+                with open(ef, "w", encoding="utf-8") as f:
+                    f.write(etag)
             return data
         except urllib.error.HTTPError as e:
+            if e.code == 304 and os.path.exists(cf_):       # nezměněno – nepočítá se do limitu
+                os.utime(cf_)
+                with open(cf_, encoding="utf-8") as f:
+                    return json.load(f)
             if e.code in (403, 429):
                 self._limited = True
             if e.code == 404:
@@ -107,6 +128,53 @@ class GithubBackend(Backend):
                 with open(cf_, encoding="utf-8") as f:
                     return json.load(f)
             raise
+
+    # ------------------------------------------------------------ záloha bez API (web GitHubu, bez limitu)
+    def _web(self, url):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return r.geturl(), r.read().decode("utf-8", "replace")
+
+    def _web_repos(self, owner):
+        repos, seen = [], set()
+        for page in range(1, 6):
+            try:
+                _u, html = self._web(f"{WEB}/{owner}?tab=repositories&page={page}")
+            except Exception:
+                break
+            found = 0
+            for tagm in re.finditer(r'<a\b[^>]*itemprop="name codeRepository"[^>]*>', html):
+                hm = re.search(r'href="/' + re.escape(owner) + r'/([A-Za-z0-9_.-]+)"', tagm.group(0), re.I)
+                if not hm:
+                    continue
+                name = hm.group(1)
+                if name.lower() in seen:
+                    continue
+                seen.add(name.lower())
+                found += 1
+                repos.append({"full_name": f"{owner}/{name}", "name": name, "description": "",
+                              "html_url": f"{WEB}/{owner}/{name}", "default_branch": "",
+                              "owner": {"login": owner}, "_web": True})
+            if not found:
+                break
+        return repos
+
+    def _web_release(self, full):
+        url, _ = self._web(f"{WEB}/{full}/releases/latest")
+        m = re.search(r"/releases/tag/([^/?#]+)", url)
+        if not m:
+            return None
+        tag = urllib.parse.unquote(m.group(1))
+        _u, html = self._web(f"{WEB}/{full}/releases/expanded_assets/{urllib.parse.quote(tag)}")
+        assets, seen = [], set()
+        for a in re.finditer(r'href="(/' + re.escape(full) + r'/releases/download/[^"]+)"', html):
+            path = a.group(1)
+            name = urllib.parse.unquote(path.rsplit("/", 1)[-1])
+            if name in seen:
+                continue
+            seen.add(name)
+            assets.append({"name": name, "browser_download_url": WEB + path, "size": 0})
+        return {"tag_name": tag, "assets": assets, "body": "", "html_url": f"{WEB}/{full}/releases/tag/{tag}"}
 
     # ------------------------------------------------------------ výběr souboru z vydání
     def _kind(self, name):
@@ -158,22 +226,33 @@ class GithubBackend(Backend):
     # ------------------------------------------------------------ katalog
     def _repos_of(self, owner):
         repos, page = [], 1
-        while page < 6:
-            data = self._api(f"/users/{owner}/repos?per_page=100&sort=pushed&page={page}") or []
-            if not isinstance(data, list):
-                break
-            repos += data
-            if len(data) < 100:
-                break
-            page += 1
+        try:
+            while page < 6:
+                data = self._api(f"/users/{owner}/repos?per_page=100&sort=pushed&page={page}") or []
+                if not isinstance(data, list):
+                    break
+                repos += data
+                if len(data) < 100:
+                    break
+                page += 1
+        except Exception as e:  # noqa
+            flog(f"github repos {owner} přes API: {e} – zkouším web")
+            repos = self._web_repos(owner)
         return [r for r in repos if not r.get("fork") and not r.get("archived")]
 
     def _repo_entry(self, repo, origin):
         full = repo["full_name"]
-        rel = self._api(f"/repos/{full}/releases/latest")
-        if not rel or not rel.get("assets"):
-            rels = self._api(f"/repos/{full}/releases?per_page=5") or []
-            rel = next((r for r in rels if r.get("assets") and not r.get("draft")), None)
+        rel = None
+        try:
+            rels = self._api(f"/repos/{full}/releases?per_page=5") or []     # jeden dotaz na repozitář
+            rel = next((r for r in rels if r.get("assets") and not r.get("draft") and not r.get("prerelease")),
+                       None) or next((r for r in rels if r.get("assets") and not r.get("draft")), None)
+        except Exception as e:  # noqa
+            flog(f"github releases {full} přes API: {e} – zkouším web")
+            try:
+                rel = self._web_release(full)
+            except Exception:
+                rel = None
         if not rel:
             return None
         asset = self._pick_asset(rel["assets"])
@@ -183,13 +262,18 @@ class GithubBackend(Backend):
         tag = rel.get("tag_name", "")
         info = {"full": full, "asset": asset["name"], "url": asset["browser_download_url"],
                 "size": asset.get("size", 0), "kind": kind, "tag": tag, "version": upstream(tag),
-                "pkgname": guess_pkgname(asset["name"], kind), "branch": repo.get("default_branch", "main"),
+                "pkgname": guess_pkgname(asset["name"], kind), "branch": repo.get("default_branch") or "main",
                 "notes": rel.get("body") or "", "release_url": rel.get("html_url", "")}
         self.cat[full] = info
         topics = repo.get("topics") or []
         lang = repo.get("language") or ""
+        name = self._pretty(repo["name"])
+        if IS_WIN:      # na Windows se aplikace jmenuje podle instalátoru (WinStore-Setup-… → WinStore)
+            base = re.split(r"[-_ ](setup|install|x64|win|\d)", asset["name"], flags=re.I)[0]
+            if re.fullmatch(r"[A-Za-z][A-Za-z0-9 .+]{2,}", base):
+                name = base
         return AppEntry(
-            backend=self.id, id=full, name=self._pretty(repo["name"]),
+            backend=self.id, id=full, name=name,
             summary=repo.get("description") or f"{full} · {asset['name']}",
             description="", icon=self._icon(full, repo["name"], info["branch"]),
             categories=normalize_categories(topics + ([lang] if lang else [])),
@@ -218,8 +302,9 @@ class GithubBackend(Backend):
                  "assets/icon.svg", f"resources/{low}.png", "resources/icon.png", f"icons/{low}.svg",
                  f"icons/{low}.png", "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "logo.png", "logo.svg"]
         url = ""
-        for c in cands:
-            u = f"{RAW}/{full}/{branch}/{c}"
+        branches = [branch] if branch not in ("main", "") else ["main", "master"]
+        for c in [f"{b}/{c}" for b in branches for c in cands]:
+            u = f"{RAW}/{full}/{c}"
             try:
                 req = urllib.request.Request(u, method="HEAD", headers={"User-Agent": USER_AGENT})
                 with urllib.request.urlopen(req, timeout=8) as r:
@@ -243,7 +328,12 @@ class GithubBackend(Backend):
                 continue
             try:
                 if "/" in src:
-                    repo = self._api(f"/repos/{src}")
+                    try:
+                        repo = self._api(f"/repos/{src}")
+                    except Exception:
+                        o, n = src.split("/", 1)
+                        repo = {"full_name": src, "name": n, "description": "", "html_url": f"{WEB}/{src}",
+                                "default_branch": "", "owner": {"login": o}, "_web": True}
                     if repo:
                         jobs.append((repo, src))
                     else:
@@ -253,13 +343,20 @@ class GithubBackend(Backend):
             except Exception as e:  # noqa
                 flog(f"github {src}: {e}")
                 log(f"GitHub {src}: {e}")
+        uniq, seen = [], set()
+        for repo, origin in jobs:                      # stejný repozitář z více zdrojů jen jednou
+            k = repo["full_name"].lower()
+            if k not in seen:
+                seen.add(k)
+                uniq.append((repo, origin))
+        jobs = uniq
         apps = []
         with cf.ThreadPoolExecutor(max_workers=6) as ex:
             for res in ex.map(lambda j: self._safe_entry(*j), jobs):
                 if res:
                     apps.append(res)
         if self._limited:
-            log("GitHub: vyčerpán limit API (60 dotazů/h) – v Nastavení zadejte GitHub token")
+            log("GitHub: limit API vyčerpán – data načtena z webu GitHubu (token v Nastavení limit zvýší)")
         log(f"GitHub: {len(apps)} aplikací z {len(jobs)} repozitářů")
         return apps
 
@@ -379,12 +476,16 @@ class GithubBackend(Backend):
         if not info:
             return None
         md = ""
-        for name in ("README.md", "readme.md", "README.MD", "Readme.md"):
-            try:
-                md = http_get(f"{RAW}/{app.id}/{info['branch']}/{name}", timeout=15).decode("utf-8", "replace")
+        for br in dict.fromkeys([info["branch"], "main", "master"]):
+            for name in ("README.md", "readme.md", "Readme.md"):
+                try:
+                    md = http_get(f"{RAW}/{app.id}/{br}/{name}", timeout=15).decode("utf-8", "replace")
+                    info["branch"] = br
+                    break
+                except Exception:
+                    continue
+            if md:
                 break
-            except Exception:
-                continue
         shots = []
         for m in re.finditer(r"!\[[^\]]*\]\(([^)\s]+)", md):
             u = m.group(1)
