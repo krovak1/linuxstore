@@ -1,4 +1,4 @@
-# Linux Store / WinStore 2.0.0
+# Linux Store / WinStore 2.0.1
 
 Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
 
@@ -97,8 +97,8 @@ sudo dnf install python3-pyqt6 appstream-data   # Fedora
 Instalace do systému: `./install.sh` (do /opt/linuxstore, příkaz `linuxstore`), odinstalace `./uninstall.sh`.
 
 ## Balíčky
-- `./build-rpm.sh` → `dist/linuxstore-2.0.0-1.noarch.rpm` (potřebuje `rpm-build`)
-- `./build-deb.sh` → `dist/linuxstore_2.0.0_all.deb`
+- `./build-rpm.sh` → `dist/linuxstore-2.0.1-1.noarch.rpm` (potřebuje `rpm-build`)
+- `./build-deb.sh` → `dist/linuxstore_2.0.1_all.deb`
 - `./build-arch.sh` → balíček pro Arch/Manjaro (`packaging/PKGBUILD`)
 - `./nahraj\ na\ git.sh` – nahraje na GitHub (krovak1/linuxstore)
 

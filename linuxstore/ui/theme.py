@@ -92,6 +92,22 @@ ICONS = {
 }
 
 
+# barvy ikon v postranním menu (každá položka svou barvou)
+NAV_COLORS = {
+    "home": "#14b8a6", "installed": "#22c55e", "update": "#f59e0b", "settings": "#94a3b8",
+    "Multimédia": "#ec4899", "Grafika": "#a855f7", "Internet": "#0ea5e9", "Kancelář": "#3b82f6",
+    "Vývoj": "#10b981", "Hry": "#ef4444", "Vzdělávání": "#f97316", "Věda": "#06b6d4",
+    "Systém": "#64748b", "Nástroje": "#eab308",
+}
+
+
+def nav_color(name):
+    c = QColor(NAV_COLORS.get(name, T.get("accent", "#14b8a6")))
+    if LIGHT:                     # na světlém podkladu trochu tmavší, ať je ikona dobře vidět
+        c = c.darker(118)
+    return c.name()
+
+
 @lru_cache(maxsize=512)
 def _render(name, color, size, stroke):
     body = ICONS.get(name, ICONS["box"])

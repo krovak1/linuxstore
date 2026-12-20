@@ -197,7 +197,7 @@ class MainWindow(QMainWindow):
             it = self.nav.item(i)
             ic = it.data(Qt.ItemDataRole.UserRole + 1)
             if ic:
-                it.setIcon(theme.icon(ic, theme.ACCENT if it is cur else theme.FG2))
+                it.setIcon(theme.icon(ic, theme.nav_color(ic), 20, 2.1 if it is cur else 1.8))
 
     def _build_topbar(self):
         tb = QWidget()
