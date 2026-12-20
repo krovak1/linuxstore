@@ -50,7 +50,7 @@ class PackageDialog(QDialog):
         b = QPushButton("Odebrat ze seznamu")
         b.clicked.connect(self._remove_selected)
         h.addWidget(b)
-        self.cb_reinstall = QCheckBox("Instalovat i již nainstalované")
+        self.cb_reinstall = QCheckBox("Povolit návrat ke starší verzi (downgrade)")
         self.cb_reinstall.toggled.connect(lambda: self._refill())
         h.addWidget(self.cb_reinstall)
         h.addStretch()
@@ -92,8 +92,8 @@ class PackageDialog(QDialog):
             if c > 0:
                 return f"⟳ aktualizace z {inst}", "#f0a030", True
             if c < 0:
-                return f"↓ starší než nainstalovaná ({inst})", "#9aa1ad", self.cb_reinstall.isChecked()
-            return "✔ již nainstalováno", "#3cc47c", self.cb_reinstall.isChecked()
+                return f"↓ downgrade z {inst}", "#9aa1ad", self.cb_reinstall.isChecked()
+            return "⟲ přeinstalovat (stejná verze je už nainstalovaná)", "#3cc47c", True
         return "připraveno k instalaci" + (f" · {i['reason']}" if i["reason"] else ""), None, True
 
     def _refill(self):

@@ -15,6 +15,17 @@ def _file_args(argv):
     return out
 
 
+def _special_args(argv):
+    """appstream://ID odkazy a přepínače, které se předávají oknu."""
+    out = []
+    for a in argv:
+        if a.startswith(("appstream:", "appstream://")):
+            out.append("appstream:" + a.split(":", 1)[1].lstrip("/"))
+        elif a in ("--updates",):
+            out.append(a)
+    return out
+
+
 def main():
     from PyQt6.QtWidgets import QApplication, QMessageBox
     from PyQt6.QtCore import QTimer
@@ -23,7 +34,11 @@ def main():
     from .core import APP_NAME, VERSION, Config, log, LOG_FILE
 
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    if "--check-updates" in sys.argv[1:]:          # automatická kontrola po přihlášení (bez okna)
+        from .integration import check_updates_headless
+        return check_updates_headless()
     files = _file_args(sys.argv[1:])
+    specials = _special_args(sys.argv[1:])
     log(f"start {VERSION} argv={sys.argv[1:]} cwd={os.getcwd()} soubory={files}")
     app = QApplication(sys.argv)
     import getpass
@@ -43,7 +58,7 @@ def main():
     sock = QLocalSocket()
     sock.connectToServer(server_name)
     if sock.waitForConnected(1500):
-        sock.write((("\n".join(files) or "__show__") + "\n\x04").encode("utf-8"))
+        sock.write((("\n".join(files + specials) or "__show__") + "\n\x04").encode("utf-8"))
         sock.flush()
         sock.waitForBytesWritten(3000)
         sock.waitForReadyRead(5000)          # potvrzení od běžící instance
@@ -89,13 +104,17 @@ def main():
                 c.write(b"OK")
                 c.flush()
                 data = buf.split(b"\x04")[0].decode("utf-8", "replace")
-                paths = [p for p in data.splitlines() if p and p != "__show__"]
-                log(f"z jiné instance: {paths}")
+                items = [p for p in data.splitlines() if p and p != "__show__"]
+                paths = [p for p in items if not p.startswith(("appstream:", "--"))]
+                log(f"z jiné instance: {items}")
                 w.showNormal()
                 w.raise_()
                 w.activateWindow()
                 if paths:
                     QTimer.singleShot(0, lambda: w.open_files(paths, from_shell=True))
+                for sp in items:
+                    if sp.startswith(("appstream:", "--")):
+                        QTimer.singleShot(0, lambda sp=sp: w.handle_special(sp))
             c.readyRead.connect(read)
             c.disconnected.connect(lambda c=c: (clients.remove(c) if c in clients else None, c.deleteLater()))
             if c.bytesAvailable():
@@ -104,6 +123,8 @@ def main():
 
     if files:
         QTimer.singleShot(300, lambda: w.open_files(files, from_shell=True))
+    for sp in specials:
+        QTimer.singleShot(1500, lambda sp=sp: w.handle_special(sp))
     return app.exec()
 
 

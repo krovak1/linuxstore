@@ -117,7 +117,7 @@ class SettingsPage(QWidget):
         g = QGroupBox("GitHub – aplikace z GitHub Releases")
         v = QVBoxLayout(g)
         v.addWidget(QLabel("Účty (všechny jejich repozitáře) nebo jednotlivé repozitáře. Zobrazí se ty, které mají "
-                           "ve vydání balíček pro tento systém:"))
+                           "ve vydání balíček pro tento systém (na Linuxu i ty, které jdou sestavit ze zdrojových kódů):"))
         h = QHBoxLayout()
         self.gh_list = QListWidget()
         self.gh_list.setMaximumHeight(120)
@@ -141,6 +141,22 @@ class SettingsPage(QWidget):
         self.gh_token.editingFinished.connect(lambda: self.cfg.__setitem__("github_token", self.gh_token.text().strip()))
         h.addWidget(self.gh_token, 1)
         v.addLayout(h)
+        if not IS_WIN:
+            h = QHBoxLayout()
+            h.addWidget(QLabel("Instalace z GitHubu:"))
+            self.gh_mode = QComboBox()
+            for key, text in (("fallback", "Hotový balíček, jinak sestavit ze zdrojových kódů (doporučeno)"),
+                              ("binary", "Jen hotové balíčky z vydání"),
+                              ("source", "Vždy sestavit ze zdrojových kódů")):
+                self.gh_mode.addItem(text, key)
+            self.gh_mode.setCurrentIndex(max(0, self.gh_mode.findData(self.cfg["github_mode"] or "fallback")))
+
+            def mode_changed():
+                self.cfg["github_mode"] = self.gh_mode.currentData()
+                self.store.load_backend("github")
+            self.gh_mode.currentIndexChanged.connect(mode_changed)
+            h.addWidget(self.gh_mode, 1)
+            v.addLayout(h)
         self.lay.addWidget(g)
 
         # --- zdroje
@@ -254,6 +270,15 @@ class SettingsPage(QWidget):
         h.addWidget(b)
         h.addStretch()
         v.addLayout(h)
+        self.cb_default = QCheckBox("Linux Store jako výchozí obchod s aplikacemi (místo Discover / GNOME Software / "
+                                    "Pamac, odkazy appstream://, dvojklik na balíčky)")
+        self.cb_default.setChecked(bool(self.cfg["default_store"]))
+        self.cb_default.toggled.connect(self._toggle_default)
+        v.addWidget(self.cb_default)
+        self.cb_autoupd = QCheckBox("Po přihlášení zkontrolovat aktualizace a upozornit (místo upozornění Discover / Pamac)")
+        self.cb_autoupd.setChecked(bool(self.cfg["autostart_updates"]))
+        self.cb_autoupd.toggled.connect(self._toggle_autoupd)
+        v.addWidget(self.cb_autoupd)
         self.cb_auto = QCheckBox("Po dvojkliku na balíček ve správci souborů rovnou instalovat "
                                  "(dialog jen když je problém nebo je už nainstalováno)")
         self.cb_auto.setChecked(bool(self.cfg["file_autoinstall"]))
@@ -450,6 +475,22 @@ class SettingsPage(QWidget):
             self.cfg["local_dirs"] = [d for d in self.cfg["local_dirs"] if d != it.text()]
             self._refresh_local_dirs()
             self.store.load_backend("local")
+
+    def _toggle_default(self, on):
+        from .. import integration
+        self.cfg["default_store"] = on
+        if on:
+            done = integration.enable(self.cfg["autostart_updates"])
+            QMessageBox.information(self, "Výchozí obchod", "Hotovo:\n• " + "\n• ".join(done or ["nastaveno"]))
+        else:
+            integration.disable()
+            QMessageBox.information(self, "Výchozí obchod", "Původní obchod s aplikacemi a jeho upozornění "
+                                    "jsou vrácené. (Přiřazení balíčků k Linux Store zůstává.)")
+
+    def _toggle_autoupd(self, on):
+        from .. import integration
+        self.cfg["autostart_updates"] = on
+        integration.set_autostart(on)
 
     def _register_mime(self):
         from ..backends.pkgfile import register_mime

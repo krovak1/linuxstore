@@ -1,4 +1,4 @@
-# Linux Store / WinStore 1.5.1
+# Linux Store / WinStore 1.6.0
 
 Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
 
@@ -44,6 +44,17 @@ apt (Debian, Ubuntu, Kubuntu, KDE Neon, Mint) · pacman (Arch, Manjaro, Endeavou
 (živé hledání v AUR, aktualizace AUR balíčků).
 
 ## Funkce
+- **Výchozí obchod s aplikacemi** (Linux) – Linux Store se otevře místo Discover / GNOME Software / Pamac
+  (nabídka Start, „Spravovat software“, odkazy `appstream://` z webu), dvojklik na .rpm .deb .pkg.tar.zst .flatpakref
+  .snap ho otevře a po přihlášení upozorní na aktualizace. Ptá se při prvním spuštění, vrátit jde v Nastavení.
+- **Přeinstalace** – instalace stejné verze .rpm / .deb / .pkg.tar.zst balíček přeinstaluje (dřív „Nothing to do“),
+  starší verze = downgrade (s potvrzením).
+- **Manjaro / Arch** – operace s repozitáři přes **pamac** (když je nainstalovaný), .pkg.tar.zst přes pacman -U,
+  **PKGBUILD** ze souboru i z GitHubu se sestaví přes makepkg (závislosti a instalaci potvrdí heslo), AUR přes pamac/paru/yay.
+- **GitHub: instalace ze zdrojových kódů** (všechny distribuce) – když vydání nemá balíček (nebo na přání tlačítkem
+  *🔧 Sestavit ze zdrojů*): build-rpm.sh / build-deb.sh / PKGBUILD → normální balíček, jinak meson, cmake,
+  configure+make, cargo, python (pipx/pip), go, install.sh, Makefile. Chybějící nástroje se doinstalují.
+  Režim v Nastavení: hotový balíček → zdroje (výchozí) / jen balíčky / vždy ze zdrojů.
 - **Doporučené = opravdu doporučené** – nahoře ručně vybrané must-have aplikace (zvlášť pro Linux a Windows,
   ★ doporučeno), dál podle skutečné oblíbenosti: instalace z Flathubu za poslední měsíc, stažení z Chocolatey,
   hlasy v AUR, hvězdy na GitHubu (u sloučených aplikací se bere nejlepší zdroj). Nové řazení **Nejoblíbenější**.
@@ -80,8 +91,8 @@ sudo dnf install python3-pyqt6 appstream-data   # Fedora
 Instalace do systému: `./install.sh` (do /opt/linuxstore, příkaz `linuxstore`), odinstalace `./uninstall.sh`.
 
 ## Balíčky
-- `./build-rpm.sh` → `dist/linuxstore-1.5.1-1.noarch.rpm` (potřebuje `rpm-build`)
-- `./build-deb.sh` → `dist/linuxstore_1.5.1_all.deb`
+- `./build-rpm.sh` → `dist/linuxstore-1.6.0-1.noarch.rpm` (potřebuje `rpm-build`)
+- `./build-deb.sh` → `dist/linuxstore_1.6.0_all.deb`
 - `./build-arch.sh` → balíček pro Arch/Manjaro (`packaging/PKGBUILD`)
 - `./nahraj\ na\ git.sh` – nahraje na GitHub (krovak1/linuxstore)
 

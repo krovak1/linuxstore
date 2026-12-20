@@ -114,6 +114,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(2500, self._auto_setup_windows)
         else:
             QTimer.singleShot(1500, self._auto_register_mime)
+            QTimer.singleShot(2500, self._ask_default_store)
 
     # ------------------------------------------------------------ stavba UI
     def _build_sidebar(self):
@@ -652,6 +653,11 @@ class MainWindow(QMainWindow):
             if not b.launch(e):
                 QMessageBox.warning(self, "Spuštění", f"Aplikaci {e.name} se nepodařilo spustit.")
             return
+        if action == "source":
+            op = b.install_source(e) if hasattr(b, "install_source") else None
+            if op:
+                self.run_op(op, e.backend, [e])
+            return
         if action in ("ignore", "unignore"):
             self.store.set_ignored(e, action == "ignore")
             self.detail.refresh()
@@ -672,6 +678,48 @@ class MainWindow(QMainWindow):
         self.run_op(op, e.backend, [e])
 
     # ------------------------------------------------------------ balíčky ze souboru
+    def handle_special(self, sp):
+        """--updates → stránka Aktualizace; appstream:ID → vyhledat aplikaci (odkaz z webu / Discover)."""
+        if sp == "--updates":
+            for i in range(self.nav.count()):
+                d = self.nav.item(i).data(Qt.ItemDataRole.UserRole)
+                if d and d[0] == "updates":
+                    self.nav.setCurrentRow(i)
+                    break
+            return
+        if sp.startswith("appstream:"):
+            app_id = sp.split(":", 1)[1].strip("/")
+            if app_id.endswith(".desktop"):
+                app_id = app_id[:-8]
+            self.nav.setCurrentRow(0)
+            match = next((e for e in self.store.entries.values() if e.id.lower() == app_id.lower()), None)
+            if match:
+                self.detail.busy_keys = self.model.busy
+                self.detail.show_entry(match)
+                self.stack.setCurrentIndex(1)
+            else:
+                self.search.setText(app_id.split(".")[-1])
+
+    def _ask_default_store(self):
+        """Linux: jednou se zeptat, jestli má být Linux Store výchozí obchod s aplikacemi."""
+        from .. import integration
+        if self.cfg["default_store"] is not None:
+            if self.cfg["default_store"] and not integration.is_default():
+                integration.enable(self.cfg["autostart_updates"])        # např. po přeinstalaci
+            return
+        others = [n.replace(".desktop", "") for n in integration.found_stores()]
+        txt = ("Nastavit Linux Store jako výchozí obchod s aplikacemi?\n\n"
+               "• otevře se místo " + (", ".join(others) if others else "Discover / GNOME Software / Pamac") +
+               " (nabídka Start, „Spravovat software“, odkazy appstream://)\n"
+               "• dvojklik na .rpm .deb .pkg.tar.zst .flatpakref .snap otevře Linux Store\n"
+               "• upozornění na aktualizace po přihlášení od Linux Store\n\n"
+               "Jde kdykoli vrátit v Nastavení.")
+        yes = QMessageBox.question(self, APP_NAME, txt) == QMessageBox.StandardButton.Yes
+        self.cfg["default_store"] = yes
+        if yes:
+            integration.enable(self.cfg["autostart_updates"])
+            self.statusBar().showMessage("Linux Store je teď výchozí obchod s aplikacemi.", 10000)
+
     def notify(self, text):
         if IS_WIN:
             from PyQt6.QtWidgets import QSystemTrayIcon
@@ -747,9 +795,9 @@ class MainWindow(QMainWindow):
             log("autoinstall: " + "; ".join(f"{i['file']} name={i['name']} ver={i['version']} "
                                           f"compat={i['compatible']} {i['reason']} inst={i['installed']}"
                                           for i in infos))
-            ok = all(i["compatible"] and (not i["installed"] or (
-                i["installed"] != "nainstalováno" and pkgfile.vercmp(i["version"], i["installed"]) > 0))
-                for i in infos)
+            # nová verze, aktualizace i přeinstalace stejné verze rovnou; dialog jen při chybě nebo downgradu
+            ok = all(i["compatible"] and (not i["installed"] or i["installed"] == "nainstalováno" or
+                                          pkgfile.vercmp(i["version"], i["installed"]) >= 0) for i in infos)
             if ok:
                 self._install_infos(infos)
                 names = ", ".join(i["name"] or i["file"] for i in infos)

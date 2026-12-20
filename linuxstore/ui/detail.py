@@ -73,10 +73,13 @@ class DetailPage(QWidget):
         self.b_remove = QPushButton("Odebrat")
         self.b_remove.setObjectName("danger")
         self.b_web = QPushButton("Web")
+        self.b_source = QPushButton("🔧  Sestavit ze zdrojů")
+        self.b_source.setToolTip("Stáhne zdrojový kód z GitHubu, sestaví ho a nainstaluje "
+                                 "(PKGBUILD, build-rpm.sh / build-deb.sh, meson, cmake, make, cargo, python, go)")
         self.b_ignore = QPushButton("Ignorovat aktualizaci")
         self.b_unignore = QPushButton("Zrušit ignorování")
         for b, a in ((self.b_install, "install"), (self.b_open, "launch"),
-                     (self.b_update, "update"), (self.b_ignore, "ignore"),
+                     (self.b_update, "update"), (self.b_source, "source"), (self.b_ignore, "ignore"),
                      (self.b_unignore, "unignore"), (self.b_remove, "remove")):
             b.setMinimumWidth(120)
             b.clicked.connect(lambda _, a=a: self.entry and self.action.emit(a, self.entry))
@@ -174,6 +177,8 @@ class DetailPage(QWidget):
         self.b_remove.setVisible(e.installed and not system)
         self.b_update.setVisible(e.installed and e.update)
         self.b_ignore.setVisible(e.update)
+        from ..core import IS_WIN
+        self.b_source.setVisible(e.backend == "github" and not IS_WIN and e.extra.get("kind") != "source")
         self.b_unignore.setVisible(bool(e.extra.get("ignored")))
         for bt in (self.b_install, self.b_update, self.b_remove):
             bt.setEnabled(not busy)
@@ -197,6 +202,7 @@ class DetailPage(QWidget):
             ("Kategorie", ", ".join(e.categories) or "—"),
             ("Instalace", e.extra.get("scope", "")),
             ("Omezení", e.extra.get("confinement", "")),
+            ("Instalace z", e.extra.get("asset", "") if e.backend == "github" else ""),
             ("Web", f"<a style='color:{theme.ACCENT}' href='{html.escape(e.homepage)}'>"
                     f"{html.escape(e.homepage[:45])}</a>" if e.homepage else ""),
         ]

@@ -17,16 +17,19 @@ MACHINE = platform.machine().lower()
 _ARCH_OK = {"x86_64": {"x86_64", "amd64", "noarch", "all", "any"},
             "aarch64": {"aarch64", "arm64", "noarch", "all", "any"}}.get(MACHINE, {MACHINE, "noarch", "all", "any"})
 
-TYPE_LABEL = {"rpm": "RPM", "deb": "DEB", "pacman": "Arch/Manjaro", "flatpakref": "Flatpak ref",
+TYPE_LABEL = {"rpm": "RPM", "deb": "DEB", "pacman": "Arch/Manjaro", "pkgbuild": "PKGBUILD", "flatpakref": "Flatpak ref",
               "flatpak": "Flatpak bundle", "snap": "Snap", "appimage": "AppImage"}
 FILE_FILTER = ("Balíčky (*.rpm *.deb *.pkg.tar.zst *.pkg.tar.xz *.pkg.tar.gz *.flatpakref *.flatpak "
-               "*.snap *.AppImage *.appimage);;Vše (*)")
+               "*.snap *.AppImage *.appimage PKGBUILD);;Vše (*)")
 MIME_TYPES = ["application/x-rpm", "application/x-redhat-package-manager",
               "application/vnd.debian.binary-package", "application/x-deb",
-              "application/vnd.flatpak.ref", "application/vnd.flatpak", "application/vnd.snap"]
+              "application/vnd.flatpak.ref", "application/vnd.flatpak", "application/vnd.snap",
+              "application/x-alpm-package", "x-scheme-handler/appstream"]
 
 
 def detect_type(path):
+    if os.path.basename(path) == "PKGBUILD":
+        return "pkgbuild"
     p = path.lower()
     if p.endswith(".rpm") and not p.endswith(".src.rpm"):
         return "rpm"
@@ -133,6 +136,29 @@ def _parse_control(text):
     return fields
 
 
+def parse_pkgbuild(path):
+    """Přečte proměnné z PKGBUILD bez jeho spuštění."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        txt = f.read()
+
+    def raw(k):
+        m = re.search(rf"^{k}=(\((?:[^)]*)\)|'[^']*'|\"[^\"]*\"|\S+)", txt, re.M | re.S)
+        return m.group(1) if m else ""
+
+    def arr(k):
+        v = raw(k)
+        if v.startswith("("):
+            return [x.strip("'\"") for x in re.findall(r"'[^']*'|\"[^\"]*\"|\S+", v[1:-1])]
+        return [v.strip("'\"")] if v else []
+    one = lambda k: (arr(k) or [""])[0]  # noqa
+    return {"name": one("pkgname"), "version": "-".join(x for x in (one("pkgver"), one("pkgrel")) if x),
+            "arch": " ".join(arr("arch")), "summary": one("pkgdesc"), "homepage": one("url"),
+            "license": " ".join(arr("license")),
+            "depends": arr("depends") + [f"{d} (sestavení)" for d in arr("makedepends")],
+            "description": "Balíček se sestaví ze zdrojových kódů pomocí makepkg (stejně jako pamac / AUR). "
+                           "PKGBUILD je skript – instalujte jen z důvěryhodného zdroje."}
+
+
 def inspect(path):
     """Vrátí slovník s metadaty balíčku."""
     path = os.path.abspath(path)
@@ -179,6 +205,8 @@ def inspect(path):
             info.update(name=g("pkgname"), version=g("pkgver"), arch=g("arch"), summary=g("pkgdesc"),
                         homepage=g("url"), license=", ".join(kv.get("license", [])),
                         depends=kv.get("depend", []))
+        elif t == "pkgbuild":
+            info.update(parse_pkgbuild(path))
         elif t == "flatpakref":
             cp = configparser.ConfigParser(interpolation=None)
             cp.read(path, encoding="utf-8")
@@ -241,6 +269,11 @@ def check_compat(info):
     elif t == "pacman":
         if pm != "pacman":
             ok, reason = False, "balíček pro Arch/Manjaro"
+    elif t == "pkgbuild":
+        if pm != "pacman" or not which("makepkg"):
+            ok, reason = False, "PKGBUILD jde sestavit jen na Arch/Manjaro (makepkg)"
+        elif info.get("arch") and not set(info["arch"].lower().split()) & _ARCH_OK:
+            ok, reason = False, f"jiná architektura ({info['arch']})"
     elif t in ("flatpakref", "flatpak"):
         if not which("flatpak"):
             ok, reason = False, "chybí flatpak"
@@ -265,7 +298,7 @@ def installed_version(info):
         if which("dpkg-query"):
             rc, out, _ = run(["dpkg-query", "-W", "-f=${db:Status-Abbrev}|${Version}", n])
             return out.split("|")[1].strip() if rc == 0 and out.startswith("ii") else ""
-    if t == "pacman" and which("pacman"):
+    if t in ("pacman", "pkgbuild") and which("pacman"):
         rc, out, _ = run(["pacman", "-Q", n])
         return out.split()[1] if rc == 0 and len(out.split()) > 1 else ""
     if t in ("flatpakref", "flatpak") and which("flatpak"):
@@ -313,14 +346,36 @@ def install_ops(infos, flatpak_scope="system", appimage_backend=None):
     def names(g):
         return ", ".join(i["name"] or i["file"] for i in g)
 
+    def state(i):
+        """new | same | older – podle nainstalované verze (stejná verze = přeinstalovat)."""
+        inst = i.get("installed")
+        if inst is None:
+            inst = installed_version(i)
+        if not inst or not i.get("version") or inst == "nainstalováno":
+            return "new"
+        c = vercmp(i["version"], inst)
+        return "same" if c == 0 else ("new" if c > 0 else "older")
+
     for t, g in by.items():
         paths = [i["path"] for i in g]
         q = " ".join(shlex.quote(p) for p in paths)
         if t == "rpm":
             if pm == "dnf":
-                cmd = ["pkexec", dnf, "install", "-y"] + paths
+                parts = {"new": [], "same": [], "older": []}
+                for i in g:
+                    parts[state(i)].append(shlex.quote(i["path"]))
+                steps = []
+                if parts["new"]:
+                    steps.append(f"{dnf} install -y {' '.join(parts['new'])}")
+                if parts["same"]:           # dnf install stejné verze = „Nothing to do“ → přeinstalovat
+                    sq = " ".join(parts["same"])
+                    steps.append(f"( {dnf} reinstall -y {sq} || rpm -Uvh --replacepkgs {sq} )")
+                if parts["older"]:
+                    oq = " ".join(parts["older"])
+                    steps.append(f"( {dnf} downgrade -y {oq} || rpm -Uvh --oldpackage --replacepkgs {oq} )")
+                cmd = ["pkexec", "sh", "-c", "set -e; " + " && ".join(steps)]
             elif pm == "zypper":
-                cmd = ["pkexec", "zypper", "-n", "install", "--allow-unsigned-rpm"] + paths
+                cmd = ["pkexec", "zypper", "-n", "install", "--allow-unsigned-rpm", "--force", "--oldpackage"] + paths
             elif pm == "rpm-ostree":
                 cmd = ["rpm-ostree", "install", "--idempotent"] + paths
             else:  # apt + alien
@@ -329,7 +384,8 @@ def install_ops(infos, flatpak_scope="system", appimage_backend=None):
             ops.append((Op(f"Instalace RPM: {names(g)}", cmd, backend="native"), "native", g))
         elif t == "deb":
             if pm == "apt":
-                cmd = ["pkexec", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y"] + paths
+                cmd = ["pkexec", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y",
+                       "--reinstall", "--allow-downgrades"] + paths
             elif pm in ("dnf", "zypper"):
                 inst = f"{dnf} install -y" if pm == "dnf" else "zypper -n install --allow-unsigned-rpm"
                 cmd = ["pkexec", "sh", "-c", f"set -e; d=$(mktemp -d); cd \"$d\"; alien -r --scripts {q}; "
@@ -338,9 +394,14 @@ def install_ops(infos, flatpak_scope="system", appimage_backend=None):
                 cmd = ["pkexec", "sh", "-c", f"set -e; d=$(mktemp -d); cd \"$d\"; for f in {q}; do "
                                              f"debtap -Q -o \"$d\" \"$f\"; done; pacman -U --noconfirm \"$d\"/*.pkg.tar.*"]
             ops.append((Op(f"Instalace DEB: {names(g)}", cmd, backend="native"), "native", g))
-        elif t == "pacman":
+        elif t == "pacman":       # pacman -U umí novou, stejnou (přeinstalace) i starší verzi
             ops.append((Op(f"Instalace balíčku: {names(g)}", ["pkexec", "pacman", "-U", "--noconfirm"] + paths,
                            backend="native"), "native", g))
+        elif t == "pkgbuild":
+            for i in g:
+                ops.append((Op(f"Sestavení a instalace z PKGBUILD: {i['name']}",
+                               ["bash", "-c", makepkg_script(os.path.dirname(i["path"]))],
+                               backend="native"), "native", [i]))
         elif t == "flatpakref":
             for i in g:
                 ops.append((Op(f"Instalace Flatpak: {i['name']}",
@@ -393,3 +454,14 @@ def register_mime():
     if rc != 0:
         return False, err or out
     return True, "Soubory .rpm, .deb, .flatpakref, .flatpak a .snap se teď otevírají v Linux Store."
+
+
+def makepkg_script(directory):
+    """makepkg jako běžný uživatel; závislosti a instalaci autorizuje pkexec (PACMAN_AUTH, pacman ≥ 6.0.1)."""
+    d = shlex.quote(directory)
+    return ("set -e; conf=$(mktemp); "
+            "{ echo 'source /etc/makepkg.conf'; "
+            "echo '[ -f \"$HOME/.makepkg.conf\" ] && source \"$HOME/.makepkg.conf\"'; "
+            "echo '[ -f \"$HOME/.config/pacman/makepkg.conf\" ] && source \"$HOME/.config/pacman/makepkg.conf\"'; "
+            "echo 'PACMAN_AUTH=(pkexec)'; } > \"$conf\"; "
+            f"cd {d}; makepkg --config \"$conf\" -sif --noconfirm; rm -f \"$conf\"")

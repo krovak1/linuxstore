@@ -240,6 +240,22 @@ class GithubBackend(Backend):
             repos = self._web_repos(owner)
         return [r for r in repos if not r.get("fork") and not r.get("archived")]
 
+    def _source_method(self, full, branch):
+        """Metoda sestavení ze zdrojů (cache 1 den, zjišťuje se přes raw – mimo limit API)."""
+        from . import source
+        cf_ = os.path.join(DL_DIR, "source_methods.json")
+        cache = load_json(cf_, {})
+        key = f"{full}@{branch}"
+        hit = cache.get(key)
+        if hit and time.time() - hit.get("t", 0) < 86400:
+            return hit.get("m")
+        m = source.detect_remote(full, branch) or (source.detect_remote(full, "master")
+                                                   if branch == "main" else None)
+        cache = load_json(cf_, {})
+        cache[key] = {"m": m, "t": time.time()}
+        save_json(cf_, cache)
+        return m
+
     def _repo_entry(self, repo, origin):
         full = repo["full_name"]
         rel = None
@@ -253,17 +269,34 @@ class GithubBackend(Backend):
                 rel = self._web_release(full)
             except Exception:
                 rel = None
-        if not rel:
-            return None
-        asset = self._pick_asset(rel["assets"])
-        if not asset:
-            return None
-        kind = self._kind(asset["name"])
-        tag = rel.get("tag_name", "")
-        info = {"full": full, "asset": asset["name"], "url": asset["browser_download_url"],
-                "size": asset.get("size", 0), "kind": kind, "tag": tag, "version": upstream(tag),
-                "pkgname": guess_pkgname(asset["name"], kind), "branch": repo.get("default_branch") or "main",
-                "notes": rel.get("body") or "", "release_url": rel.get("html_url", "")}
+        mode = self.config["github_mode"] or "fallback"      # binary | fallback | source
+        branch = repo.get("default_branch") or "main"
+        asset = self._pick_asset(rel["assets"]) if rel and mode != "source" else None
+        if asset:
+            kind = self._kind(asset["name"])
+            tag = rel.get("tag_name", "")
+            info = {"full": full, "asset": asset["name"], "url": asset["browser_download_url"],
+                    "size": asset.get("size", 0), "kind": kind, "tag": tag, "version": upstream(tag),
+                    "pkgname": guess_pkgname(asset["name"], kind), "branch": branch,
+                    "notes": rel.get("body") or "", "release_url": rel.get("html_url", "")}
+        else:
+            # bez hotového balíčku → sestavení ze zdrojových kódů (Linux, všechny distribuce)
+            if IS_WIN or mode == "binary":
+                return None
+            from . import source
+            method = self._source_method(full, branch)
+            if not method:
+                return None
+            tag = (rel or {}).get("tag_name", "")
+            pushed = (repo.get("pushed_at") or "")[:10]
+            kind = "source"
+            info = {"full": full, "asset": f"zdrojový kód ({source.LABEL[method]})",
+                    "url": source.tarball_url(full, tag=tag or None, branch=branch), "size": 0, "kind": kind,
+                    "method": method, "tag": tag or branch, "version": upstream(tag) if tag else
+                    (pushed.replace("-", ".") if pushed else "git"),
+                    "pkgname": "", "branch": branch, "notes": (rel or {}).get("body") or "",
+                    "release_url": (rel or {}).get("html_url", "")}
+            asset = {"name": info["asset"]}
         self.cat[full] = info
         topics = repo.get("topics") or []
         lang = repo.get("language") or ""
@@ -373,7 +406,14 @@ class GithubBackend(Backend):
 
     def _installed_version(self, full, info):
         reg = self._reg().get(full)
+        if reg and reg.get("method"):                      # instalováno ze zdrojových kódů
+            if reg.get("kind") in ("rpm", "deb", "pacman") and reg.get("pkgname"):
+                from .pkgfile import installed_version
+                return reg["version"] if installed_version({"name": reg["pkgname"], "type": reg["kind"]}) else ""
+            return reg.get("version", "")
         kind = info["kind"] if info else (reg or {}).get("kind")
+        if kind == "source":
+            return ""
         if kind in ("rpm", "deb", "pacman"):
             from .pkgfile import installed_version
             name = (reg or {}).get("pkgname") or (info or {}).get("pkgname")
@@ -556,10 +596,56 @@ class GithubBackend(Backend):
             else:
                 op.func(log, progress)
 
+    def _install_built(self, paths, log, progress):
+        """Nainstaluje balíčky vzniklé sestavením (RPM/DEB) – i přeinstalace stejné verze."""
+        from . import pkgfile
+        infos = [pkgfile.inspect(p) for p in paths]
+        bad = [i for i in infos if not i["compatible"]]
+        if bad:
+            raise RuntimeError(f"Sestavený balíček nelze nainstalovat: {bad[0]['reason']}")
+        for op, _b, _i in pkgfile.install_ops(infos):
+            if op.cmd:
+                self._run_stream(op.cmd, log)
+            else:
+                op.func(log, progress)
+        return [i["name"] for i in infos]
+
+    def install_source(self, app, info=None):
+        """Sestavení a instalace ze zdrojových kódů (i u aplikací, které mají hotový balíček)."""
+        from . import source
+        base = info or self.cat.get(app.id)
+        if not base or IS_WIN:
+            return None
+        info = dict(base)
+        if info.get("kind") != "source":
+            info.update(kind="source", url=source.tarball_url(app.id, tag=info.get("tag") or None,
+                                                                branch=info.get("branch")))
+
+        def job(log, progress):
+            srcdir = source.fetch(app.id, info["url"], log, progress)
+            method, workdir = source.detect_local(srcdir)
+            if not method:
+                raise RuntimeError("V repozitáři jsem nenašel žádný známý způsob sestavení "
+                                   "(PKGBUILD, build-rpm.sh, meson, cmake, configure, Cargo, pyproject, go, Makefile).")
+            log(f"Způsob sestavení: {source.LABEL[method]}")
+            res = source.build_and_install(method, workdir, log, progress,
+                                           lambda paths: self._install_built(paths, log, progress))
+            reg = self._reg()
+            reg[app.id] = {"version": info["version"], "tag": info.get("tag", ""), "kind": res["kind"],
+                           "pkgname": res.get("pkgname", ""), "method": method, "srcdir": workdir,
+                           "uninstall": res.get("uninstall"), "asset": f"zdrojový kód ({source.LABEL[method]})"}
+            save_json(REGISTRY, reg)
+            if res.get("note"):
+                log(res["note"])
+            log(f"✔ {app.name} sestaveno a nainstalováno ze zdrojových kódů")
+        return Op(f"Sestavení ze zdrojů: {app.name} {info['version']} (GitHub)", func=job, backend=self.id)
+
     def install(self, app):
         info = self.cat.get(app.id)
         if not info:
             return None
+        if info.get("kind") == "source":
+            return self.install_source(app, info)
 
         def job(log, progress):
             path = self._download(info, log, progress)
@@ -596,6 +682,16 @@ class GithubBackend(Backend):
             r = self._reg()
             r.pop(app.id, None)
             save_json(REGISTRY, r)
+        if kind == "source":                               # make/cmake/meson/cargo/… instalace
+            un = reg.get("uninstall")
+
+            def job(log, progress):
+                if un:
+                    self._run_stream(un, log)
+                else:
+                    log("Tento způsob instalace nemá automatické odinstalování – odstraňuji jen záznam.")
+                forget()
+            return Op(f"Odebrání {app.name} (ze zdrojů)", func=job, backend=self.id)
         if kind in ("rpm", "deb", "pacman") and name:
             from .native import NativeBackend
             op = NativeBackend(self.config).remove(AppEntry(backend="native", id=name, name=app.name))

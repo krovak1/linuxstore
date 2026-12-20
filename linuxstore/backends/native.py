@@ -17,7 +17,7 @@ ICON_ROOTS = ["/usr/share/swcatalog/icons/{origin}", "/var/lib/swcatalog/icons/{
 
 from .pkgfile import detect_pm  # noqa: E402
 
-PM_LABEL = {"dnf": "DNF (RPM)", "apt": "APT (DEB)", "pacman": "Pacman", "zypper": "Zypper",
+PM_LABEL = {"dnf": "DNF (RPM)", "apt": "APT (DEB)", "pacman": "Pacman / Pamac", "zypper": "Zypper",
             "rpm-ostree": "rpm-ostree (Atomic)"}
 
 
@@ -292,6 +292,11 @@ class NativeBackend(Backend):
                    "update": ["rpm-ostree", "upgrade"], "update_all": ["rpm-ostree", "upgrade"]}[action]
             if action == "update":
                 return cmd
+        elif pm == "pacman" and which("pamac"):
+            # Manjaro: pamac (respektuje větve Manjara, zámek databáze sdílí s Pamac GUI, polkit si řeší sám)
+            cmd = {"install": ["pamac", "install", "--no-confirm"], "remove": ["pamac", "remove", "--no-confirm"],
+                   "update": ["pamac", "install", "--no-confirm"],
+                   "update_all": ["pamac", "upgrade", "--no-confirm"]}[action]
         else:
             cmd = ["pkexec"] + table[pm][action]
         if pkg:
