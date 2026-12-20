@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 _REAL_WIN = sys.platform.startswith("win")
 IS_WIN = _REAL_WIN or os.environ.get("WINSTORE_PREVIEW") == "1"     # náhled Windows UI na Linuxu (vývoj)
 APP_NAME = "WinStore" if IS_WIN else "Linux Store"
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 USER_AGENT = f"LinuxStore/{VERSION} (+https://github.com/krovak1)"
 
 HOME = os.path.expanduser("~")
@@ -121,7 +121,8 @@ DEFAULT_CONFIG = {
     "github_token": "",
     "github_mode": "fallback",        # binary | fallback (zdroje, když chybí balíček) | source
     "default_store": None,            # None = zeptat se při prvním spuštění (Linux)
-    "autostart_updates": True,
+    "autostart_updates": True,        # Linux: hlídač aktualizací na pozadí po přihlášení
+    "tray_always": False,             # ikona v oznamovací oblasti i bez aktualizací
     "choco_setup_done": False,
     "local_dirs": [],
     "mime_registered": False,

@@ -1,4 +1,4 @@
-# Linux Store / WinStore 1.6.0
+# Linux Store / WinStore 1.7.0
 
 Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
 
@@ -44,6 +44,10 @@ apt (Debian, Ubuntu, Kubuntu, KDE Neon, Mint) · pacman (Arch, Manjaro, Endeavou
 (živé hledání v AUR, aktualizace AUR balíčků).
 
 ## Funkce
+- **Hlídač aktualizací na pozadí** (Linux, jako Discover) – po přihlášení se spustí `linuxstore --tray`, pravidelně
+  kontroluje aktualizace ve všech zdrojích (interval z Nastavení, výchozí 6 h), při nových ukáže upozornění
+  a ikonu s počtem v oznamovací oblasti; kliknutí otevře stránku Aktualizace. Bez aktualizací je ikona skrytá
+  (lze změnit). Zapnutí/vypnutí v Nastavení.
 - **Výchozí obchod s aplikacemi** (Linux) – Linux Store se otevře místo Discover / GNOME Software / Pamac
   (nabídka Start, „Spravovat software“, odkazy `appstream://` z webu), dvojklik na .rpm .deb .pkg.tar.zst .flatpakref
   .snap ho otevře a po přihlášení upozorní na aktualizace. Ptá se při prvním spuštění, vrátit jde v Nastavení.
@@ -91,8 +95,8 @@ sudo dnf install python3-pyqt6 appstream-data   # Fedora
 Instalace do systému: `./install.sh` (do /opt/linuxstore, příkaz `linuxstore`), odinstalace `./uninstall.sh`.
 
 ## Balíčky
-- `./build-rpm.sh` → `dist/linuxstore-1.6.0-1.noarch.rpm` (potřebuje `rpm-build`)
-- `./build-deb.sh` → `dist/linuxstore_1.6.0_all.deb`
+- `./build-rpm.sh` → `dist/linuxstore-1.7.0-1.noarch.rpm` (potřebuje `rpm-build`)
+- `./build-deb.sh` → `dist/linuxstore_1.7.0_all.deb`
 - `./build-arch.sh` → balíček pro Arch/Manjaro (`packaging/PKGBUILD`)
 - `./nahraj\ na\ git.sh` – nahraje na GitHub (krovak1/linuxstore)
 

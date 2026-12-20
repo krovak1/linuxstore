@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         else:
             QTimer.singleShot(1500, self._auto_register_mime)
             QTimer.singleShot(2500, self._ask_default_store)
+            QTimer.singleShot(5000, self._ensure_tray)
 
     # ------------------------------------------------------------ stavba UI
     def _build_sidebar(self):
@@ -619,6 +620,9 @@ class MainWindow(QMainWindow):
         def done(ok):
             for k in keys:
                 self.model.set_busy(k, False)
+            if not IS_WIN:
+                from ..tray import send_to_tray
+                send_to_tray("recheck")              # ikona hlídače se po instalaci / aktualizaci obnoví
             if after == "reload":
                 self.reload_all()
             elif after == "flatpak_reload":
@@ -699,6 +703,15 @@ class MainWindow(QMainWindow):
                 self.stack.setCurrentIndex(1)
             else:
                 self.search.setText(app_id.split(".")[-1])
+
+    def _ensure_tray(self):
+        """Linux: hlídač aktualizací na pozadí – zapsat do automatického spuštění a spustit, pokud neběží."""
+        if not self.cfg["autostart_updates"]:
+            return
+        from .. import integration
+        from ..tray import start_tray
+        integration.set_autostart(True)
+        start_tray()
 
     def _ask_default_store(self):
         """Linux: jednou se zeptat, jestli má být Linux Store výchozí obchod s aplikacemi."""

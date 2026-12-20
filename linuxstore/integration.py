@@ -151,9 +151,11 @@ def disable():
 def set_autostart(on):
     path = os.path.join(AUTOSTART, "linuxstore-updates.desktop")
     if on:
-        _write(path, ["[Desktop Entry]", "Type=Application", "Name=Linux Store – kontrola aktualizací",
-                      f"Exec={launcher()} --check-updates", f"Icon={_icon()}", "NoDisplay=true",
-                      "X-GNOME-Autostart-Delay=90", "X-KDE-autostart-after=panel", MARK])
+        _write(path, ["[Desktop Entry]", "Type=Application", "Name=Linux Store – hlídání aktualizací",
+                      "Comment=Ikona v oznamovací oblasti, upozorní na nové aktualizace",
+                      f"Exec={launcher()} --tray", f"Icon={_icon()}", "NoDisplay=true",
+                      "X-GNOME-Autostart-Delay=30", "X-KDE-autostart-after=panel",
+                      "X-KDE-StartupNotify=false", MARK])
     elif os.path.exists(path):
         os.remove(path)
 

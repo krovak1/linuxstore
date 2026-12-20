@@ -1,7 +1,7 @@
 """Stránka Zdroje a nastavení."""
 import os
 import shutil
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                              QCheckBox, QGroupBox, QGridLayout, QTableWidget, QTableWidgetItem,
                              QHeaderView, QComboBox, QLineEdit, QFileDialog, QListWidget, QDialog,
@@ -275,10 +275,15 @@ class SettingsPage(QWidget):
         self.cb_default.setChecked(bool(self.cfg["default_store"]))
         self.cb_default.toggled.connect(self._toggle_default)
         v.addWidget(self.cb_default)
-        self.cb_autoupd = QCheckBox("Po přihlášení zkontrolovat aktualizace a upozornit (místo upozornění Discover / Pamac)")
+        self.cb_autoupd = QCheckBox("Hlídat aktualizace na pozadí – ikona v oznamovací oblasti a upozornění "
+                                    "(jako Discover, spouští se po přihlášení)")
         self.cb_autoupd.setChecked(bool(self.cfg["autostart_updates"]))
         self.cb_autoupd.toggled.connect(self._toggle_autoupd)
         v.addWidget(self.cb_autoupd)
+        self.cb_tray_always = QCheckBox("Zobrazovat ikonu hlídače i když nejsou žádné aktualizace")
+        self.cb_tray_always.setChecked(bool(self.cfg["tray_always"]))
+        self.cb_tray_always.toggled.connect(self._toggle_tray_always)
+        v.addWidget(self.cb_tray_always)
         self.cb_auto = QCheckBox("Po dvojkliku na balíček ve správci souborů rovnou instalovat "
                                  "(dialog jen když je problém nebo je už nainstalováno)")
         self.cb_auto.setChecked(bool(self.cfg["file_autoinstall"]))
@@ -489,8 +494,19 @@ class SettingsPage(QWidget):
 
     def _toggle_autoupd(self, on):
         from .. import integration
+        from ..tray import start_tray, send_to_tray
         self.cfg["autostart_updates"] = on
         integration.set_autostart(on)
+        if on:
+            start_tray()
+        else:
+            send_to_tray("quit")
+
+    def _toggle_tray_always(self, on):
+        from ..tray import send_to_tray, start_tray
+        self.cfg["tray_always"] = on
+        if send_to_tray("quit"):
+            QTimer.singleShot(1500, start_tray)
 
     def _register_mime(self):
         from ..backends.pkgfile import register_mime

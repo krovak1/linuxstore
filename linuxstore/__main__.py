@@ -34,7 +34,10 @@ def main():
     from .core import APP_NAME, VERSION, Config, log, LOG_FILE
 
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    if "--check-updates" in sys.argv[1:]:          # automatická kontrola po přihlášení (bez okna)
+    if "--tray" in sys.argv[1:]:                   # hlídač aktualizací na pozadí (ikona v oznamovací oblasti)
+        from .tray import run_tray
+        return run_tray()
+    if "--check-updates" in sys.argv[1:]:          # jednorázová kontrola (bez okna)
         from .integration import check_updates_headless
         return check_updates_headless()
     files = _file_args(sys.argv[1:])
