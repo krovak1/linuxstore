@@ -1,7 +1,7 @@
 """Hlavní okno Linux Store / WinStore."""
 import os
 import time
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QSize
 from PyQt6.QtGui import QIcon, QAction, QKeySequence, QCursor, QActionGroup
 from PyQt6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QListWidget,
                              QListWidgetItem, QLineEdit, QComboBox, QToolButton, QPushButton,
@@ -61,6 +61,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.detail)
 
         self.settings = SettingsPage(self.store)
+        self.settings.add_source_filter(self.tree)
         self.settings.reload_requested.connect(self.reload_all)
         self.settings.filters_changed.connect(self.refresh_view)
         self.settings.op_requested.connect(lambda op, after: self.run_op(op, after))
@@ -101,6 +102,8 @@ class MainWindow(QMainWindow):
         self.runner.changed.connect(self._jobs_changed)
 
         self.view.set_mode(self.cfg["view"])
+        self.setWindowIcon(theme.app_icon())
+        self.refresh_icons()
         self.addAction(QAction(self, shortcut=QKeySequence("Ctrl+F"), triggered=self.search.setFocus))
         self.addAction(QAction(self, shortcut=QKeySequence("F5"), triggered=self.reload_all))
         self.addAction(QAction(self, shortcut=QKeySequence("Ctrl+A"), triggered=self._select_all))
@@ -121,49 +124,80 @@ class MainWindow(QMainWindow):
     def _build_sidebar(self):
         sb = QWidget()
         sb.setObjectName("sidebar")
-        sb.setFixedWidth(250)
+        sb.setFixedWidth(240)
         l = QVBoxLayout(sb)
-        l.setContentsMargins(8, 10, 8, 10)
-        l.setSpacing(2)
-        logo = QLabel(f"🛍  {APP_NAME}")
-        logo.setObjectName("logo")
-        l.addWidget(logo)
+        l.setContentsMargins(14, 18, 14, 14)
+        l.setSpacing(4)
+        brand = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(theme.app_pixmap(38))
+        brand.addWidget(logo)
+        bcol = QVBoxLayout()
+        bcol.setSpacing(0)
+        b1 = QLabel(APP_NAME)
+        b1.setObjectName("brand")
+        b2 = QLabel("obchod s aplikacemi")
+        b2.setObjectName("brandsub")
+        bcol.addWidget(b1)
+        bcol.addWidget(b2)
+        brand.addSpacing(6)
+        brand.addLayout(bcol)
+        brand.addStretch()
+        l.addLayout(brand)
+        l.addSpacing(14)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
+        self.nav.setIconSize(QSize(20, 20))
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
-        def add(text, data, title=None):
+        def add(text, data, ic, title=None):
             if title:
                 it = QListWidgetItem(title)
                 it.setFlags(Qt.ItemFlag.NoItemFlags)
-                f = it.font()
-                f.setPointSizeF(8.5)
-                f.setBold(True)
-                it.setFont(f)
                 self.nav.addItem(it)
             it = QListWidgetItem(text)
             it.setData(Qt.ItemDataRole.UserRole, data)
+            it.setData(Qt.ItemDataRole.UserRole + 1, ic)
             self.nav.addItem(it)
             return it
-        add("🏠   Objevovat", ("all", None))
-        self.nav_installed = add("✔   Nainstalované", ("installed", None))
-        self.nav_updates = add("⟳   Aktualizace", ("updates", None))
+        add("Objevovat", ("all", None), "home")
+        self.nav_installed = add("Nainstalované", ("installed", None), "installed")
+        self.nav_updates = add("Aktualizace", ("updates", None), "update")
+        add("Nastavení", ("settings", None), "settings")
         first = True
-        for name, emoji in CATEGORIES:
-            add(f"{emoji}   {name}", ("all", name), "KATEGORIE" if first else None)
+        for name, _emoji in CATEGORIES:
+            add(name, ("all", name), name, "KATEGORIE" if first else None)
             first = False
-        add("⚙   Zdroje a nastavení", ("settings", None), "NASTAVENÍ")
         self.nav.currentItemChanged.connect(self._nav_changed)
-        l.addWidget(self.nav, 5)
-
-        t = QLabel("FILTR ZDROJŮ")
-        t.setObjectName("sectionTitle")
-        l.addWidget(t)
+        self.nav.currentItemChanged.connect(lambda *_: self.refresh_nav_icons())
+        l.addWidget(self.nav, 1)
+        # filtr zdrojů je v Nastavení (v postranním panelu na něj nebylo místo)
         self.tree = QTreeWidget()
         self.tree.setObjectName("sources")
         self.tree.setHeaderHidden(True)
         self.tree.itemChanged.connect(self._tree_changed)
-        l.addWidget(self.tree, 2)
+
+        v = QLabel("Vzhled")
+        v.setObjectName("brandsub")
+        l.addWidget(v)
+        self.theme_cb = QComboBox()
+        for key in theme.ORDER:
+            self.theme_cb.addItem(theme.THEMES[key]["label"], key)
+        self.theme_cb.setCurrentIndex(max(0, self.theme_cb.findData(self.cfg["theme"])))
+        self.theme_cb.currentIndexChanged.connect(lambda: self.set_theme(self.theme_cb.currentData()))
+        l.addWidget(self.theme_cb)
+        ver = QLabel(f"v{VERSION}")
+        ver.setObjectName("version")
+        l.addWidget(ver)
         return sb
+
+    def refresh_nav_icons(self):
+        cur = self.nav.currentItem()
+        for i in range(self.nav.count()):
+            it = self.nav.item(i)
+            ic = it.data(Qt.ItemDataRole.UserRole + 1)
+            if ic:
+                it.setIcon(theme.icon(ic, theme.ACCENT if it is cur else theme.FG2))
 
     def _build_topbar(self):
         tb = QWidget()
@@ -171,7 +205,10 @@ class MainWindow(QMainWindow):
         h = QHBoxLayout(tb)
         h.setContentsMargins(16, 10, 16, 10)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("🔍  Hledat aplikace ve všech zdrojích…  (Ctrl+F)")
+        self.search.setObjectName("search")
+        self.search.setPlaceholderText("Hledat aplikace ve všech zdrojích…  (Ctrl+F)")
+        self.search_icon = self.search.addAction(theme.icon("search", theme.FG2, 16),
+                                                 QLineEdit.ActionPosition.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._search_changed)
         h.addWidget(self.search, 1)
@@ -182,50 +219,42 @@ class MainWindow(QMainWindow):
         self.sort.setCurrentIndex(max(0, self.sort.findData(self.cfg["sort"])))
         self.sort.currentIndexChanged.connect(self._sort_changed)
         h.addWidget(self.sort)
-        self.b_grid = QToolButton(text="▦", checkable=True, toolTip="Mřížka")
-        self.b_list = QToolButton(text="☰", checkable=True, toolTip="Seznam")
+        self.b_grid = QToolButton(checkable=True, toolTip="Mřížka")
+        self.b_list = QToolButton(checkable=True, toolTip="Seznam")
         grp = QButtonGroup(self)
         for b in (self.b_grid, self.b_list):
             grp.addButton(b)
-            b.setFixedSize(34, 32)
-            f = b.font()
-            f.setPointSize(14)
-            b.setFont(f)
+            b.setFixedSize(36, 34)
+            b.setIconSize(QSize(18, 18))
             h.addWidget(b)
         (self.b_grid if self.cfg["view"] == "grid" else self.b_list).setChecked(True)
         self.b_grid.clicked.connect(lambda: self._set_view("grid"))
         self.b_list.clicked.connect(lambda: self._set_view("list"))
 
-        self.b_theme = QToolButton(text="🎨", toolTip="Motiv: tmavý / šedý / světlý")
-        self.b_theme.setFixedSize(34, 32)
-        self.b_theme.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        menu = QMenu(self)
-        ag = QActionGroup(self)
         self.theme_actions = {}
-        for key, t in theme.THEMES.items():
-            a = QAction(t["label"], self, checkable=True)
-            a.setChecked(key == self.cfg["theme"])
-            a.triggered.connect(lambda _, k=key: self.set_theme(k))
-            ag.addAction(a)
-            menu.addAction(a)
-            self.theme_actions[key] = a
-        self.b_theme.setMenu(menu)
-        h.addWidget(self.b_theme)
 
-        b = QPushButton("📦  Ze souboru")
+        b = QPushButton(" Ze souboru")
+        b.setObjectName("tool")
+        self._tb_icons = [(b, "box")]
         b.setToolTip("Instalovat .msi / .exe / .msix / .nupkg" if IS_WIN else
                      "Instalovat .rpm / .deb / .pkg.tar.zst / .flatpakref / .snap / .AppImage")
         b.clicked.connect(self.choose_files)
         h.addWidget(b)
-        b = QPushButton("＋ GitHub")
+        b = QPushButton(" GitHub")
+        b.setObjectName("tool")
+        self._tb_icons.append((b, "github"))
         b.setToolTip("Přidat GitHub repozitář nebo účet jako zdroj aplikací")
         b.clicked.connect(lambda: self.settings.ask_add_github())
         h.addWidget(b)
-        b = QPushButton("⟳  Obnovit")
+        b = QPushButton(" Obnovit")
+        b.setObjectName("tool")
+        self._tb_icons.append((b, "update"))
         b.setToolTip("Znovu načíst katalogy (F5)")
         b.clicked.connect(self.reload_all)
         h.addWidget(b)
-        self.b_jobs = QPushButton("Úlohy")
+        self.b_jobs = QPushButton(" Úlohy")
+        self.b_jobs.setObjectName("tool")
+        self._tb_icons.append((self.b_jobs, "log"))
         self.b_jobs.clicked.connect(lambda: self.jobs.setVisible(not self.jobs.isVisible()))
         h.addWidget(self.b_jobs)
         return tb
@@ -249,14 +278,14 @@ class MainWindow(QMainWindow):
         ub.setContentsMargins(0, 0, 0, 0)
         self.last_check_lbl = QLabel()
         self.last_check_lbl.setObjectName("muted")
-        self.b_check = QPushButton("🔍  Zkontrolovat")
+        self.b_check = QPushButton(" Zkontrolovat")
         self.b_check.clicked.connect(self.check_updates)
         self.b_show_ignored = QPushButton("Ignorované")
         self.b_show_ignored.setCheckable(True)
         self.b_show_ignored.toggled.connect(lambda: self.refresh_view(reset_scroll=True))
         self.b_upd_sel = QPushButton("Vybrat vše")
         self.b_upd_sel.clicked.connect(self._select_all)
-        self.btn_update_all = QPushButton("⟳  Aktualizovat vše")
+        self.btn_update_all = QPushButton(" Aktualizovat vše")
         self.btn_update_all.setObjectName("primary")
         self.btn_update_all.clicked.connect(self.update_all)
         for w in (self.last_check_lbl, self.b_check, self.b_show_ignored, self.b_upd_sel, self.btn_update_all):
@@ -311,11 +340,28 @@ class MainWindow(QMainWindow):
         return bar
 
     # ------------------------------------------------------------ motiv
+    def refresh_icons(self):
+        self.refresh_nav_icons()
+        self.search_icon.setIcon(theme.icon("search", theme.FG2, 16))
+        self.b_grid.setIcon(theme.icon("grid", theme.FG))
+        self.b_list.setIcon(theme.icon("list", theme.FG))
+        for b, ic in getattr(self, "_tb_icons", []):
+            b.setIcon(theme.icon(ic, theme.FG, 18))
+        self.btn_update_all.setIcon(theme.icon("update", "#ffffff", 18))
+        self.b_check.setIcon(theme.icon("search", theme.FG, 16))
+        self.b_sel_install.setIcon(theme.icon("download", "#ffffff", 18))
+        self.b_sel_update.setIcon(theme.icon("update", theme.FG, 18))
+        self.b_sel_remove.setIcon(theme.icon("trash", "#ffffff", 18))
+        self.detail.refresh_icons()
+
     def set_theme(self, name):
         theme.apply(QApplication.instance(), name)
         self.cfg["theme"] = name
-        if name in self.theme_actions:
-            self.theme_actions[name].setChecked(True)
+        self.refresh_icons()
+        if hasattr(self, "theme_cb") and self.theme_cb.findData(name) != self.theme_cb.currentIndex():
+            self.theme_cb.blockSignals(True)
+            self.theme_cb.setCurrentIndex(self.theme_cb.findData(name))
+            self.theme_cb.blockSignals(False)
         i = self.settings.theme_cb.findData(name)
         if i >= 0 and self.settings.theme_cb.currentIndex() != i:
             self.settings.theme_cb.blockSignals(True)
@@ -421,6 +467,8 @@ class MainWindow(QMainWindow):
                                  sort=self.sort.currentData(), merge=self.cfg["merge_duplicates"],
                                  only_icon=self.cfg["only_with_icon"])
         self.model.set_items(items)
+        if self.delegate.mode == "grid":
+            self.view._fit_grid()
         if not reset_scroll:
             QTimer.singleShot(0, lambda: sb.setValue(pos))
         # výběr: aktualizovat objekty (po reloadu jsou nové instance)
@@ -431,8 +479,8 @@ class MainWindow(QMainWindow):
                 del self.model.selected[k]
         total, inst, upd = self.store.counts()
         self.count_lbl.setText(f"{len(items)} aplikací")
-        self.nav_installed.setText(f"✔   Nainstalované  ({inst})")
-        self.nav_updates.setText(f"⟳   Aktualizace  ({upd})" if upd else "⟳   Aktualizace")
+        self.nav_installed.setText(f"Nainstalované  ({inst})")
+        self.nav_updates.setText(f"Aktualizace  ({upd})" if upd else "Aktualizace")
         self.btn_update_all.setEnabled(upd > 0)
         self._update_last_check()
         self.empty.setVisible(not items)
@@ -465,7 +513,7 @@ class MainWindow(QMainWindow):
 
     def _updates_checked(self, count):
         self.b_check.setEnabled(True)
-        self.b_check.setText("🔍  Zkontrolovat")
+        self.b_check.setText(" Zkontrolovat")
         self._update_last_check()
         if count:
             self.statusBar().showMessage(f"K dispozici je {count} aktualizací.", 10000)
@@ -548,9 +596,9 @@ class MainWindow(QMainWindow):
             return
         inst, upd, rem = self._sel_groups()
         self.sel_lbl.setText(f"Vybráno: {n}")
-        self.b_sel_install.setText(f"⬇  Instalovat vybrané ({len(inst)})")
+        self.b_sel_install.setText(f" Instalovat vybrané ({len(inst)})")
         self.b_sel_install.setEnabled(bool(inst))
-        self.b_sel_update.setText(f"⟳  Aktualizovat ({len(upd)})")
+        self.b_sel_update.setText(f" Aktualizovat ({len(upd)})")
         self.b_sel_update.setVisible(bool(upd))
         self.b_sel_remove.setText(f"Odebrat ({len(rem)})")
         self.b_sel_remove.setVisible(bool(rem))
@@ -851,7 +899,7 @@ class MainWindow(QMainWindow):
 
     def _jobs_changed(self):
         n = self.runner.pending_count()
-        self.b_jobs.setText(f"Úlohy ({n})" if n else "Úlohy")
+        self.b_jobs.setText(f" Úlohy ({n})" if n else " Úlohy")
 
     def closeEvent(self, ev):
         if self.runner.pending_count():

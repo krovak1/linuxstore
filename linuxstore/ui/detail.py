@@ -37,7 +37,9 @@ class DetailPage(QWidget):
         lay.setContentsMargins(28, 16, 28, 28)
         lay.setSpacing(14)
 
-        btn_back = QPushButton("←  Zpět")
+        btn_back = QPushButton(" Zpět")
+        btn_back.setObjectName("tool")
+        self.btn_back = btn_back
         btn_back.clicked.connect(self.back)
         btn_back.setFixedWidth(110)
         lay.addWidget(btn_back)
@@ -65,18 +67,18 @@ class DetailPage(QWidget):
         src_row.addWidget(self.src)
         src_row.addStretch()
         btns = QHBoxLayout()
-        self.b_install = QPushButton("Instalovat")
+        self.b_install = QPushButton(" Instalovat")
         self.b_install.setObjectName("primary")
-        self.b_open = QPushButton("Spustit")
+        self.b_open = QPushButton(" Spustit")
         self.b_open.setObjectName("primary")
-        self.b_update = QPushButton("Aktualizovat")
-        self.b_remove = QPushButton("Odebrat")
+        self.b_update = QPushButton(" Aktualizovat")
+        self.b_remove = QPushButton(" Odebrat")
         self.b_remove.setObjectName("danger")
-        self.b_web = QPushButton("Web")
-        self.b_source = QPushButton("🔧  Sestavit ze zdrojů")
+        self.b_web = QPushButton(" Web")
+        self.b_source = QPushButton(" Sestavit ze zdrojů")
         self.b_source.setToolTip("Stáhne zdrojový kód z GitHubu, sestaví ho a nainstaluje "
                                  "(PKGBUILD, build-rpm.sh / build-deb.sh, meson, cmake, make, cargo, python, go)")
-        self.b_ignore = QPushButton("Ignorovat aktualizaci")
+        self.b_ignore = QPushButton(" Ignorovat aktualizaci")
         self.b_unignore = QPushButton("Zrušit ignorování")
         for b, a in ((self.b_install, "install"), (self.b_open, "launch"),
                      (self.b_update, "update"), (self.b_source, "source"), (self.b_ignore, "ignore"),
@@ -132,6 +134,16 @@ class DetailPage(QWidget):
 
         icons.ready.connect(self._icon_ready)
 
+    def refresh_icons(self):
+        from PyQt6.QtCore import QSize
+        for b, ic, col in ((self.btn_back, "back", theme.FG), (self.b_install, "download", "#ffffff"),
+                           (self.b_open, "play", "#ffffff"), (self.b_update, "update", theme.FG),
+                           (self.b_remove, "trash", "#ffffff"), (self.b_web, "external", theme.FG),
+                           (self.b_source, "wrench", theme.FG), (self.b_ignore, "eye-off", theme.FG),
+                           (self.b_unignore, "x", theme.FG)):
+            b.setIcon(theme.icon(ic, col, 18))
+            b.setIconSize(QSize(18, 18))
+
     # ------------------------------------------------------------
     def show_entry(self, entry):
         group = [entry] + self.store.alternatives(entry)
@@ -182,7 +194,7 @@ class DetailPage(QWidget):
         self.b_unignore.setVisible(bool(e.extra.get("ignored")))
         for bt in (self.b_install, self.b_update, self.b_remove):
             bt.setEnabled(not busy)
-        self.b_install.setText("Ve frontě…" if busy and not e.installed else "⬇  Instalovat")
+        self.b_install.setText(" Ve frontě…" if busy and not e.installed else " Instalovat")
         self.b_web.setVisible(bool(e.homepage))
         desc = e.description or f"<p>{html.escape(e.summary or '')}</p>"
         self.desc.setText(f"<div style='line-height:140%'>{desc}</div>")

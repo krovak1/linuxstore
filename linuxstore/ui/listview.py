@@ -1,6 +1,6 @@
 """Model a vykreslování karet aplikací (mřížka i seznam) se zaškrtávátkem a tlačítkem stažení."""
 from PyQt6.QtCore import Qt, QEvent, QAbstractListModel, QModelIndex, QSize, QRect, QRectF, QPointF
-from PyQt6.QtGui import QPainter, QColor, QFont, QPen, QFontMetrics, QPainterPath, QPolygonF
+from PyQt6.QtGui import QPainter, QColor, QFont, QPen, QFontMetrics, QPainterPath, QPolygonF, QLinearGradient
 from PyQt6.QtWidgets import QStyledItemDelegate, QStyle, QListView, QToolTip
 
 from . import theme
@@ -135,7 +135,7 @@ class AppDelegate(QStyledItemDelegate):
         if checked:
             p.setBrush(QColor(theme.ACCENT))
             p.setPen(Qt.PenStyle.NoPen)
-            p.drawRoundedRect(rf, 6, 6)
+            p.drawRoundedRect(rf, 5, 5)
             pen = QPen(QColor("white"), 2.4)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -148,10 +148,9 @@ class AppDelegate(QStyledItemDelegate):
             p.drawPath(path)
         else:
             c = QColor(theme.ACCENT if hover else theme.FG2)
-            c.setAlpha(230 if hover else 140)
-            p.setBrush(QColor(theme.BG3))
-            p.setPen(QPen(c, 1.6))
-            p.drawRoundedRect(rf, 6, 6)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(c, 2))
+            p.drawRoundedRect(rf.adjusted(1, 1, -1, -1), 5, 5)
 
     def _action(self, p, r, e, busy):
         rf = QRectF(r)
@@ -166,7 +165,7 @@ class AppDelegate(QStyledItemDelegate):
                 p.drawEllipse(QPointF(c.x() + dx, c.y()), 2.2, 2.2)
             return
         if e.installed and not e.update:
-            col = QColor(GREEN)
+            col = QColor(theme.OK)
             bg = QColor(col)
             bg.setAlpha(50)
             p.setBrush(bg)
@@ -177,7 +176,13 @@ class AppDelegate(QStyledItemDelegate):
                              QPointF(c.x() + 7, c.y())])
             p.drawPolygon(tri)
             return
-        p.setBrush(QColor(ORANGE if e.update else theme.ACCENT))
+        if e.update:
+            p.setBrush(QColor(theme.WARN))
+        else:                                  # přechod jako tlačítka Strážce / Čističe
+            g = QLinearGradient(rf.topLeft(), rf.bottomRight())
+            g.setColorAt(0, QColor(theme.ACCENT))
+            g.setColorAt(1, QColor(theme.ACCENT2))
+            p.setBrush(g)
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(rf)
         pen = QPen(QColor("white"), 2.6)
@@ -208,7 +213,7 @@ class AppDelegate(QStyledItemDelegate):
         if self.mode == "grid":
             p.setBrush(QColor(theme.HOVER if hover or checked else theme.BG2))
             p.setPen(QPen(QColor(theme.ACCENT if checked else theme.BORDER), 1.4 if checked else 1))
-            p.drawRoundedRect(QRectF(card), 12, 12)
+            p.drawRoundedRect(QRectF(card), 14, 14)
         elif hover or checked:
             p.setBrush(QColor(theme.HOVER))
             p.setPen(Qt.PenStyle.NoPen)
@@ -230,7 +235,7 @@ class AppDelegate(QStyledItemDelegate):
 
         f = QFont(option.font)
         f.setBold(True)
-        f.setPointSizeF(f.pointSizeF() + 0.8)
+        f.setPixelSize(15)
         p.setFont(f)
         fm = QFontMetrics(f)
         p.setPen(QColor(theme.FG))
@@ -238,7 +243,7 @@ class AppDelegate(QStyledItemDelegate):
         y = top + fm.height() + 2
 
         f2 = QFont(option.font)
-        f2.setPointSizeF(f2.pointSizeF() - 0.6)
+        f2.setPixelSize(12)
         p.setFont(f2)
         fm2 = QFontMetrics(f2)
         p.setPen(QColor(theme.FG2))
@@ -330,9 +335,9 @@ class AppListView(QListView):
         self.doItemsLayout()
 
     def _fit_grid(self):
-        w = self.viewport().width() - 4
+        w = self.viewport().width() - max(12, self.verticalScrollBar().sizeHint().width()) - 8
         cols = max(1, w // 290)
-        cw = max(260, w // cols)
+        cw = max(260, (w - 2) // cols)
         AppDelegate.GRID = QSize(cw, 120)
         self.setGridSize(QSize(cw, 120))
 

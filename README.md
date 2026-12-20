@@ -1,4 +1,4 @@
-# Linux Store / WinStore 1.7.0
+# Linux Store / WinStore 2.0.0
 
 Vlastní obchod s aplikacemi pro Linux (PyQt6, tmavé GUI). Jedno místo pro:
 
@@ -44,6 +44,9 @@ apt (Debian, Ubuntu, Kubuntu, KDE Neon, Mint) · pacman (Arch, Manjaro, Endeavou
 (živé hledání v AUR, aktualizace AUR balíčků).
 
 ## Funkce
+- **Jednotný vzhled se Strážcem, Čističem a Stahovačem** – motivy Tmavý, Světlý, **Mušle** a Šedý, tyrkysově-modrý
+  přechod, písmo Inter, postranní panel s logem, ikonami a volbou vzhledu, nové logo. Filtr zdrojů je v Nastavení
+  (hned pod Zdroji aplikací), Nastavení je v horní části menu vedle Objevovat / Nainstalované / Aktualizace.
 - **Hlídač aktualizací na pozadí** (Linux, jako Discover) – po přihlášení se spustí `linuxstore --tray`, pravidelně
   kontroluje aktualizace ve všech zdrojích (interval z Nastavení, výchozí 6 h), při nových ukáže upozornění
   a ikonu s počtem v oznamovací oblasti; kliknutí otevře stránku Aktualizace. Bez aktualizací je ikona skrytá
@@ -70,7 +73,6 @@ apt (Debian, Ubuntu, Kubuntu, KDE Neon, Mint) · pacman (Arch, Manjaro, Endeavou
 - **Odinstalace všech aplikací z RPM / DEB / pacman** – v *Nainstalovaných* je každá aplikace, která má položku
   v nabídce (i vlastní RPM jako NetPanel, aplikace mimo katalog). Před odebráním se ukáže, co dalšího správce
   balíčků smaže (závislosti), a varování u důležitých systémových balíčků.
-- **3 motivy**: tmavý, šedý, světlý (🎨 v horní liště nebo v Nastavení)
 - **Fajfka na každé kartě** (vlevo dole) → hromadný výběr, lišta dole: *Instalovat vybrané*, *Aktualizovat*, *Odebrat*.
   Balíčky ze stejného zdroje se instalují jedním příkazem (jedno zadání hesla pro dnf/apt).
 - **Šipka dolů** (vpravo dole) – jedním klikem začne stahování/instalace; oranžová = aktualizace, zelená ▶ = spustit
@@ -95,8 +97,8 @@ sudo dnf install python3-pyqt6 appstream-data   # Fedora
 Instalace do systému: `./install.sh` (do /opt/linuxstore, příkaz `linuxstore`), odinstalace `./uninstall.sh`.
 
 ## Balíčky
-- `./build-rpm.sh` → `dist/linuxstore-1.7.0-1.noarch.rpm` (potřebuje `rpm-build`)
-- `./build-deb.sh` → `dist/linuxstore_1.7.0_all.deb`
+- `./build-rpm.sh` → `dist/linuxstore-2.0.0-1.noarch.rpm` (potřebuje `rpm-build`)
+- `./build-deb.sh` → `dist/linuxstore_2.0.0_all.deb`
 - `./build-arch.sh` → balíček pro Arch/Manjaro (`packaging/PKGBUILD`)
 - `./nahraj\ na\ git.sh` – nahraje na GitHub (krovak1/linuxstore)
 

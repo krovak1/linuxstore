@@ -51,13 +51,14 @@ class SettingsPage(QWidget):
         sc = QScrollArea()
         sc.setWidgetResizable(True)
         sc.setFrameShape(QFrame.Shape.NoFrame)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         outer.addWidget(sc)
         body = QWidget()
         sc.setWidget(body)
         self.lay = QVBoxLayout(body)
         self.lay.setContentsMargins(28, 20, 28, 28)
         self.lay.setSpacing(12)
-        t = QLabel("Zdroje a nastavení")
+        t = QLabel("Nastavení")
         t.setObjectName("pageTitle")
         self.lay.addWidget(t)
 
@@ -345,6 +346,13 @@ class SettingsPage(QWidget):
             h.addStretch()
             self.lay.insertWidget(self.lay.count() - 1, g)
         self.lay.addStretch()
+        # dlouhé popisky se zalamují a nerozšiřují stránku do strany
+        from PyQt6.QtWidgets import QSizePolicy
+        for w in body.findChildren(QLabel):
+            w.setWordWrap(True)
+        for w in body.findChildren(QCheckBox):
+            w.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            w.setMinimumWidth(120)
 
     # ------------------------------------------------------------
     def refresh(self):
@@ -454,6 +462,21 @@ class SettingsPage(QWidget):
         self._refresh_github()
         self.store.load_backend("github")
         self.filters_changed.emit()
+
+    def add_source_filter(self, tree):
+        """Filtr zdrojů (strom s fajfkami) – umístí se hned nad „Zdroje aplikací“."""
+        g = QGroupBox("Filtr zdrojů – které zdroje a repozitáře zobrazovat")
+        v = QVBoxLayout(g)
+        hint = QLabel("Odškrtnutím zdroje nebo repozitáře se jeho aplikace skryjí ze seznamů (zdroj zůstává zapnutý).")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        v.addWidget(hint)
+        tree.setMinimumHeight(210)
+        v.addWidget(tree)
+        # nahoru: nejdřív zdroje aplikací, hned pod nimi filtr
+        self.lay.removeWidget(self.g_src)
+        self.lay.insertWidget(1, self.g_src)
+        self.lay.insertWidget(2, g)
 
     def _refresh_prio(self):
         self.prio.clear()
